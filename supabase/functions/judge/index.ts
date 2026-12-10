@@ -330,9 +330,13 @@ Deno.serve(async (req) => {
       );
     } finally {
       background("judge", () =>
-        admin
-          .from("api_usage")
-          .insert({ fn: "judge", model, player: user.id, ...usage }),
+        admin.rpc("log_api_usage", {
+          p_fn: "judge",
+          p_model: model,
+          p_input: usage.input_tokens,
+          p_output: usage.output_tokens,
+          p_player: user.id,
+        }),
       );
     }
   };

@@ -88,8 +88,11 @@ Deno.serve(async (req) => {
   } finally {
     background("voice", () =>
       admin
-        .from("api_usage")
-        .insert({ fn: "voice", model: MODEL, chars: Array.from(input).length }),
+        .rpc("log_api_usage", {
+          p_fn: "voice",
+          p_model: MODEL,
+          p_chars: Array.from(input).length,
+        }),
     );
   }
   if (!res.ok) {
