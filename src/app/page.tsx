@@ -1,5 +1,10 @@
+import { Suspense } from "react";
 import Game from "./game";
 
 export default function Home() {
-  return <Game />;
+  return (
+    <Suspense>
+      <Game />
+    </Suspense>
+  );
 }

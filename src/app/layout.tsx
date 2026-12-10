@@ -12,9 +12,31 @@ const display = Playfair_Display({
   weight: ["700", "900"],
 });
 
+const description =
+  "A live photo party game. Each round has a law; snap a real object, the AI Judge scores it, and the best one takes the throne until someone beats it.";
+
 export const metadata: Metadata = {
-  title: "What Beats This?",
-  description: "One live throne. Snap an object. The AI judge rules.",
+  metadataBase: new URL("https://what-beats-this.vercel.app"),
+  title: { default: "What Beats This?", template: "%s · What Beats This?" },
+  description,
+  applicationName: "What Beats This?",
+  keywords: ["party game", "photo game", "AI judge", "Supabase", "multiplayer"],
+  openGraph: {
+    title: "What Beats This?",
+    description: "Snap it. Beat it. Take the throne.",
+    url: "/",
+    siteName: "What Beats This?",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "What Beats This?",
+    description: "Snap it. Beat it. Take the throne.",
+  },
+  appleWebApp: {
+    title: "What Beats This?",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
