@@ -68,7 +68,7 @@ const COPY = {
     final: "Final round",
     beat: "Beat",
     anyObject: "Any object takes it",
-    emptyLine: "The first real object takes the throne.",
+    emptyLine: "The first real object takes the throne",
     melting: "melts 1 pt/s",
     house: { gold: "Gold", indigo: "Indigo" },
     houseOf: (h: string) => `House ${h}`,
@@ -77,7 +77,7 @@ const COPY = {
     needed: "needed",
     shortBy: (n: number) => `Short by ${n}`,
     objHint: "Objects only. No people, screens or text.",
-    slowHint: "One photo every 8 seconds.",
+    slowHint: "One photo every 8 seconds",
     snap: "Snap an object",
     back: "Back to the throne",
     winsRound: (h: string, n: number) => `House ${h} wins round ${n}`,
@@ -85,7 +85,7 @@ const COPY = {
     next: "New law, empty throne",
     introTitle: "The throne is open",
     rules: [
-      "Each round has a law: snap a real object that fits it.",
+      "Each round has a law: snap a real object that fits it",
       "The Judge scores it out of 100. The champion's score melts every second.",
       "Beat it by 3 to take the throne. At the buzzer, the throne's house wins.",
     ],
@@ -96,7 +96,7 @@ const COPY = {
     record: "Court record",
     lastRounds: "Past rounds",
     join: "Join on your phone",
-    joinHint: "Scan, snap an object, take the throne.",
+    joinHint: "Scan, snap an object, take the throne",
     noCases: "No cases yet. The first photo opens the session.",
     secs: "s",
     menu: "Court menu",
@@ -116,7 +116,7 @@ const COPY = {
     final: "Manche finale",
     beat: "Dépasse",
     anyObject: "Tout objet le prend",
-    emptyLine: "Le premier vrai objet prend le trône.",
+    emptyLine: "Le premier vrai objet prend le trône",
     melting: "fond de 1 pt/s",
     house: { gold: "Or", indigo: "Indigo" },
     houseOf: (h: string) => `Maison ${h}`,
@@ -125,7 +125,7 @@ const COPY = {
     needed: "requis",
     shortBy: (n: number) => `Il manque ${n}`,
     objHint: "Des objets seulement. Ni personnes, ni écrans, ni texte.",
-    slowHint: "Une photo toutes les 8 secondes.",
+    slowHint: "Une photo toutes les 8 secondes",
     snap: "Photographier un objet",
     back: "Retour au trône",
     winsRound: (h: string, n: number) => `La maison ${h} gagne la manche ${n}`,
@@ -133,7 +133,7 @@ const COPY = {
     next: "Nouvelle loi, trône vide",
     introTitle: "Le trône est à prendre",
     rules: [
-      "Chaque manche a sa loi : photographie un vrai objet qui la respecte.",
+      "Chaque manche a sa loi : photographie un vrai objet qui la respecte",
       "Le Juge note sur 100. Le score du champion fond chaque seconde.",
       "Bats-le de 3 points pour prendre le trône. Au buzzer, la maison du trône gagne.",
     ],
@@ -144,7 +144,7 @@ const COPY = {
     record: "Procès-verbal",
     lastRounds: "Manches passées",
     join: "Rejoins sur ton téléphone",
-    joinHint: "Scanne, photographie un objet, prends le trône.",
+    joinHint: "Scanne, photographie un objet, prends le trône",
     noCases: "Aucune affaire. La première photo ouvre la séance.",
     secs: "s",
     menu: "Menu de la cour",
@@ -164,7 +164,7 @@ const COPY = {
     final: "الجولة الأخيرة",
     beat: "تجاوز",
     anyObject: "أي شيء يأخذه",
-    emptyLine: "أول شيء حقيقي يأخذ العرش.",
+    emptyLine: "أول شيء حقيقي يأخذ العرش",
     melting: "يذوب نقطة كل ثانية",
     house: { gold: "الذهب", indigo: "النيلي" },
     houseOf: (h: string) => `بيت ${h}`,
@@ -173,7 +173,7 @@ const COPY = {
     needed: "المطلوب",
     shortBy: (n: number) => `ينقصك ${n}`,
     objHint: "الأشياء فقط. لا أشخاص ولا شاشات ولا نصوص.",
-    slowHint: "صورة واحدة كل 8 ثوانٍ.",
+    slowHint: "صورة واحدة كل 8 ثوانٍ",
     snap: "صوّر شيئًا",
     back: "العودة إلى العرش",
     winsRound: (h: string, n: number) => `بيت ${h} يفوز بالجولة ${n}`,
@@ -181,9 +181,9 @@ const COPY = {
     next: "قانون جديد وعرش شاغر",
     introTitle: "العرش لمن ينتزعه",
     rules: [
-      "لكل جولة قانون: صوِّر شيئًا حقيقيًا يوافقه.",
-      "يقيّمه القاضي من 100، ونقاط البطل تذوب كل ثانية.",
-      "تجاوزه بـ3 نقاط تأخذ العرش، وعند الصافرة يفوز بيت صاحب العرش.",
+      "لكل جولة قانون: صوِّر شيئًا حقيقيًا يوافقه",
+      "يقيّمه القاضي من 100، ونقاط البطل تذوب كل ثانية",
+      "تجاوزه بـ3 نقاط تأخذ العرش، وعند الصافرة يفوز بيت صاحب العرش",
     ],
     yourName: "اسمك الملكي",
     clerk: "الكاتب يدوّن اسمك",
@@ -192,7 +192,7 @@ const COPY = {
     record: "محضر الجلسة",
     lastRounds: "الجولات السابقة",
     join: "انضم من هاتفك",
-    joinHint: "امسح الرمز، صوّر شيئًا، وخذ العرش.",
+    joinHint: "امسح الرمز، صوّر شيئًا، وخذ العرش",
     noCases: "لا قضايا بعد. أول صورة تفتح الجلسة.",
     secs: "ث",
     menu: "قائمة المحكمة",
@@ -675,16 +675,6 @@ export function VariantD(props: VariantProps) {
               round={throne?.round_no ?? 0}
               finalRound={finalRound}
             />
-            <JudgeBadge
-              mood={phase === "idle" ? scene.mood : "idle"}
-              line={
-                iAmChamp && secondsLeft !== null && throne
-                  ? c.taunt(throne.champion_label, secondsLeft)
-                  : phase === "idle"
-                    ? scene.line
-                    : (throne?.champion_joke ?? c.emptyLine)
-              }
-            />
             <div className="flex-1" />
             {loading ? (
               <div className="vd-skel-block">
@@ -706,6 +696,28 @@ export function VariantD(props: VariantProps) {
         </main>
 
         <section className="vd-record" aria-label={c.record}>
+          <JudgeBadge
+            mood={phase === "idle" ? scene.mood : "idle"}
+            line={
+              iAmChamp && secondsLeft !== null && throne
+                ? c.taunt(throne.champion_label, secondsLeft)
+                : phase === "idle"
+                  ? scene.line
+                  : (throne?.champion_joke ?? c.emptyLine)
+            }
+          />
+          <div className="vd-record-meta">
+            {me ? <HouseTag house={me.house} label={me.name} /> : null}
+            {throne ? (
+              <span className="vd-tally vd-num">
+                <i style={{ background: GOLD }} />
+                {throne.gold_wins}
+                <span className="opacity-50">:</span>
+                {throne.indigo_wins}
+                <i style={{ background: INDIGO }} />
+              </span>
+            ) : null}
+          </div>
           <h2 className="vd-h">{c.record}</h2>
           {!loading && props.feed.length > 0 ? (
             <ReactBar c={c} onReact={onReact} />
@@ -714,9 +726,6 @@ export function VariantD(props: VariantProps) {
         </section>
 
         <footer className="vd-bottom">
-          <div className="vd-slot">
-            {me ? <HouseTag house={me.house} label={me.name} /> : null}
-          </div>
           <div className="vd-shutter-wrap">
             <button
               type="button"
@@ -734,21 +743,11 @@ export function VariantD(props: VariantProps) {
               />
               <span className="vd-disc" />
             </button>
+            <span className="vd-snap-label">{c.snap}</span>
             <span className="vd-secs vd-num" data-urgent={urgent}>
               {secondsLeft === null ? "--" : secondsLeft}
               {c.secs}
             </span>
-          </div>
-          <div className="vd-slot vd-slot-end">
-            {throne ? (
-              <span className="vd-tally vd-num">
-                <i style={{ background: GOLD }} />
-                {throne.gold_wins}
-                <span className="opacity-50">:</span>
-                {throne.indigo_wins}
-                <i style={{ background: INDIGO }} />
-              </span>
-            ) : null}
           </div>
         </footer>
 
@@ -768,9 +767,8 @@ export function VariantD(props: VariantProps) {
       {/* ================= STAGE ================= */}
       <div className="vd-stage hidden lg:grid">
         <main className="vd-stage-photo">
-          <Sensor throne={throne} c={c} />
           <div className="vd-stage-hud">
-            <div className="flex items-start justify-between gap-8">
+            <div className="vd-band-top">
               <StageLaw
                 loading={loading}
                 lawCode={throne?.law}
@@ -783,8 +781,8 @@ export function VariantD(props: VariantProps) {
               <div className="vd-clock" data-urgent={urgent}>
                 <Ring
                   value={timeRatio}
-                  size={176}
-                  stroke={8}
+                  size={136}
+                  stroke={6}
                   color={urgent ? GOLD : "#F6EFE0"}
                 />
                 <span className="vd-num">
@@ -792,44 +790,61 @@ export function VariantD(props: VariantProps) {
                 </span>
               </div>
             </div>
-            <div className="flex-1" />
-            {phase !== "idle" && !crowned ? (
-              <StageVerdict {...props} scene={scene} c={c} onSnap={onSnap} />
-            ) : roomV ? (
-              <StageRoomVerdict v={roomV} c={c} t={t} locale={locale} />
-            ) : loading ? (
-              <div className="vd-skel-block">
-                <JudgeMark mood="thinking" size={72} className="vd-mark" />
-                <p className="vd-stage-label">{c.loading}</p>
+            <div className="vd-band-mid">
+              <div className="vd-frame">
+                <Sensor throne={throne} c={c} />
               </div>
-            ) : (
-              <div className="vd-stage-champ">
-                <div className="min-w-0 flex flex-col gap-4">
-                  {champHouse && throne?.champion_name ? (
-                    <HouseTag house={champHouse} label={throne.champion_name} />
-                  ) : null}
-                  <p className="vd-stage-label">
-                    {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
-                  </p>
-                  <div className="vd-stage-judge">
-                    <JudgeMark
-                      mood={scene.mood}
-                      size={56}
-                      className="vd-mark"
-                    />
-                    <p>{empty ? c.emptyLine : quote(scene.line, locale)}</p>
+              <div className="vd-band-side">
+                {phase !== "idle" && !crowned ? (
+                  <StageVerdict
+                    {...props}
+                    scene={scene}
+                    c={c}
+                    onSnap={onSnap}
+                  />
+                ) : roomV ? (
+                  <StageRoomVerdict v={roomV} c={c} t={t} locale={locale} />
+                ) : loading ? (
+                  <div className="vd-skel-block">
+                    <p className="vd-stage-label">{c.loading}</p>
                   </div>
-                </div>
-                <Score
-                  empty={empty}
-                  effective={effective}
-                  needed={needed}
-                  ratio={scoreRatio}
-                  c={c}
-                  big
-                />
+                ) : (
+                  <>
+                    {champHouse && throne?.champion_name ? (
+                      <HouseTag
+                        house={champHouse}
+                        label={throne.champion_name}
+                      />
+                    ) : null}
+                    <p className="vd-stage-label">
+                      {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
+                    </p>
+                    <Score
+                      empty={empty}
+                      effective={effective}
+                      needed={needed}
+                      ratio={scoreRatio}
+                      c={c}
+                      big
+                    />
+                  </>
+                )}
               </div>
-            )}
+            </div>
+            <div className="vd-band-bot vd-stage-judge">
+              <JudgeMark
+                mood={loading ? "thinking" : scene.mood}
+                size={56}
+                className="vd-mark"
+              />
+              <p>
+                {loading
+                  ? c.loading
+                  : empty
+                    ? c.emptyLine
+                    : quote(scene.line, locale)}
+              </p>
+            </div>
           </div>
           <Floaters reactions={room.reactions} />
         </main>
@@ -995,7 +1010,7 @@ function Score({
   c: Copy;
   big?: boolean;
 }) {
-  const size = big ? 240 : 104;
+  const size = big ? 184 : 104;
   return (
     <div className="vd-score" data-big={big}>
       <div className="vd-score-ring" style={{ width: size, height: size }}>
@@ -1758,7 +1773,7 @@ const CSS = `
 .vd-void-text{ display:none; margin:0; font-size:22px; color:var(--dim); max-width:24ch; }
 .vd-scrim{ position:absolute; inset:0; background:linear-gradient(to bottom, rgba(13,11,8,.78) 0%, rgba(13,11,8,0) 34%, rgba(13,11,8,0) 44%, rgba(13,11,8,.92) 100%); }
 .vd-hud{ position:absolute; inset:0; display:flex; flex-direction:column; gap:10px;
-  padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 150px); }
+  padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 190px); }
 .vd-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; }
 .vd-icon-btn{ width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:rgba(13,11,8,.6); color:var(--cream); transition:transform 160ms var(--ease-out); }
 .vd-icon-btn:active{ transform:scale(.95); }
@@ -1788,7 +1803,8 @@ const CSS = `
 [dir=rtl] .vd-score-ring .vd-ring{ transform:rotate(-90deg) scaleY(-1); }
 .vd-ring-bar{ transition:stroke-dashoffset 900ms linear, stroke 300ms ease; }
 .vd-score-n{ font-size:42px; font-weight:500; line-height:1; letter-spacing:-.03em; }
-.vd-score[data-big=true] .vd-score-n{ font-size:104px; }
+.vd-score[data-big=true] .vd-score-n{ font-size:80px; }
+.vd-score[data-big=true]{ gap:24px; padding-bottom:40px; }
 .vd-melt{ position:absolute; bottom:-22px; inset-inline:-30px; display:flex; justify-content:center; align-items:center; gap:4px; font-size:13px; color:var(--dim); white-space:nowrap; }
 .vd-score[data-big=true] .vd-melt{ bottom:-36px; font-size:22px; }
 .vd-drip{ width:12px; height:12px; color:var(--gold); fill:var(--gold); animation:vd-drip 1.2s ease-in infinite; }
@@ -1798,7 +1814,7 @@ const CSS = `
 .vd-beat b{ font-size:44px; font-weight:500; color:var(--gold); }
 .vd-beat-any{ font-size:17px; color:var(--cream); max-width:14ch; line-height:1.3; }
 .vd-score[data-big=true] .vd-beat{ font-size:24px; }
-.vd-score[data-big=true] .vd-beat b{ font-size:96px; }
+.vd-score[data-big=true] .vd-beat b{ font-size:80px; }
 .vd-score[data-big=true] .vd-beat-any{ font-size:30px; }
 
 /* record */
@@ -1808,7 +1824,7 @@ const CSS = `
 .vd-row[data-crowned=true]{ background:color-mix(in oklab, var(--gold) 12%, var(--ink-2)); }
 .vd-row-l{ margin:0; display:flex; align-items:center; gap:6px; font-size:15px; font-weight:500; min-width:0; }
 .vd-row-crown{ width:16px; height:16px; flex:none; color:var(--gold); }
-.vd-row-s{ margin:0; font-size:13px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vd-row-s{ margin:0; font-size:13px; color:var(--dim); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-wrap:pretty; }
 .vd-row-n{ font-size:24px; font-weight:500; min-width:2.5ch; text-align:end; }
 .vd-react{ display:flex; gap:8px; margin-bottom:12px; }
 .vd-react button{ flex:1; height:44px; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; border-radius:999px; background:var(--ink-3); color:var(--cream); font-size:15px; transition:transform 160ms var(--ease-out); }
@@ -1817,7 +1833,7 @@ const CSS = `
 @keyframes vd-pop{ 0%{ transform:scale(1); } 40%{ transform:scale(1.45) rotate(-8deg); } 100%{ transform:scale(1); } }
 
 /* shutter */
-.vd-bottom{ position:fixed; inset-inline:0; bottom:0; z-index:20; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px;
+.vd-bottom{ position:fixed; inset-inline:0; bottom:0; z-index:20; display:grid; grid-template-columns:1fr; justify-items:center; align-items:center; gap:8px;
   padding:28px 16px calc(env(safe-area-inset-bottom) + 14px); background:linear-gradient(to top, var(--ink) 55%, rgba(13,11,8,0)); }
 @media (min-width:1024px){ .vd-bottom{ display:none; } }
 .vd-slot{ display:flex; min-width:0; }
@@ -1830,6 +1846,9 @@ const CSS = `
 .vd-shutter:disabled{ opacity:.5; }
 .vd-disc{ width:70px; height:70px; border-radius:50%; background:var(--cream); box-shadow:inset 0 0 0 3px var(--ink); }
 .vd-shutter[data-urgent=true] .vd-disc{ background:var(--gold); }
+.vd-snap-label{ font-size:17px; font-weight:600; color:var(--cream); }
+.vd-record-meta{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-block:16px 24px; }
+.vd-record-meta .vd-tally{ flex:none; }
 .vd-secs{ font-size:13px; color:var(--dim); }
 .vd-secs[data-urgent=true]{ color:var(--gold); }
 .vd-tally{ display:inline-flex; align-items:center; gap:6px; font-size:15px; height:30px; padding:0 10px; border-radius:999px; background:var(--ink-3); }
@@ -1946,16 +1965,23 @@ const CSS = `
 /* stage */
 .vd-stage{ grid-template-columns:minmax(0,1.75fr) minmax(0,1fr); height:100dvh; }
 .vd-stage-photo{ position:relative; overflow:hidden; isolation:isolate; }
-.vd-stage-hud{ position:absolute; inset:0; display:flex; flex-direction:column; padding:40px 48px 72px; z-index:1; }
+.vd-stage-hud{ position:relative; height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:40px; padding:40px 64px 64px; z-index:1; }
+.vd-band-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:40px; min-width:0; }
+.vd-band-mid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:40px; align-items:stretch; min-height:0; }
+.vd-frame{ position:relative; min-height:0; border-radius:24px; overflow:hidden; box-shadow:0 0 0 1px rgba(246,239,224,.1), 0 24px 64px -24px rgba(0,0,0,.8); }
+.vd-frame .vd-scrim{ display:none; }
+.vd-band-side{ display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:24px; min-width:0; min-height:0; }
+.vd-band-side .vd-stage-label{ font-size:clamp(36px,3.2vw,56px); }
+.vd-band-bot{ max-width:none !important; }
 .vd-stage-law{ display:flex; flex-direction:column; gap:6px; min-width:0; }
 .vd-stage-law .vd-law-meta{ font-size:22px; }
-.vd-stage-law-big{ margin:0; font-size:clamp(72px,7vw,128px); font-weight:700; line-height:.95; letter-spacing:-.03em; text-wrap:balance; }
+.vd-stage-law-big{ margin:0; font-size:clamp(56px,5.6vw,104px); font-weight:700; line-height:.95; letter-spacing:-.03em; text-wrap:balance; }
 [dir=rtl] .vd-stage-law-big{ letter-spacing:0; line-height:1.25; }
-.vd-stage-law-small{ margin:0; font-size:32px; color:var(--dim); font-family:var(--vd-ar),var(--vd-sans),sans-serif; }
-.vd-clock{ position:relative; flex:none; width:176px; height:176px; display:grid; place-items:center; }
+.vd-stage-law-small{ margin:0; font-size:28px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dim); font-family:var(--vd-ar),var(--vd-sans),sans-serif; }
+.vd-clock{ position:relative; flex:none; width:136px; height:136px; display:grid; place-items:center; }
 .vd-clock .vd-ring{ position:absolute; inset:0; transform:rotate(-90deg); }
 [dir=rtl] .vd-clock .vd-ring{ transform:rotate(-90deg) scaleY(-1); }
-.vd-clock > span{ font-size:72px; font-weight:500; }
+.vd-clock > span{ font-size:56px; font-weight:500; }
 .vd-clock[data-urgent=true] > span{ color:var(--gold); animation:vd-pulse 1s ease-out infinite; }
 @keyframes vd-pulse{ 0%{ transform:scale(1.12); } 100%{ transform:scale(1); } }
 .vd-stage-champ{ display:flex; align-items:flex-end; justify-content:space-between; gap:40px; }
@@ -1982,7 +2008,7 @@ const CSS = `
 .vd-bench b{ font-size:72px; font-weight:500; line-height:1; }
 .vd-bench-sub{ display:inline-flex; align-items:center; gap:6px; font-size:22px; color:var(--dim); }
 .vd-bench[data-holds=true] .vd-bench-sub{ color:var(--cream); }
-.vd-tower-feed{ flex:1; min-height:0; overflow:hidden; mask-image:linear-gradient(to bottom, #000 80%, transparent); }
+.vd-tower-feed{ flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
 .vd-tower .vd-row{ padding:10px; }
 .vd-tower .vd-row-l{ font-size:26px; }
 .vd-tower .vd-row-s{ font-size:22px; }
