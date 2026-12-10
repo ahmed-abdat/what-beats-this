@@ -2,12 +2,21 @@
 
 A live photo party game: every phone in the room fights for one throne, judged by an AI with a deadpan royal voice.
 
+**Play:** https://what-beats-this.vercel.app · **Vote:** https://supabase.com/builderday/city/nouakchott/p/what-beats-this
+
+<p>
+  <img src="docs/stage.png" alt="Stage screen: law, countdown, champion photo and score, houses, hall of fame, QR to join" width="68%">
+  <img src="docs/phone.png" alt="Phone: law, champion photo with score, one Snap button" width="24%">
+</p>
+
+**Try it alone in 30 seconds:** open the link on a laptop (the stage, press Sound on), scan the QR with your phone, snap any object. The Judge scores it, roasts it out loud, and if the room goes quiet the Jester (an AI rival) takes the throne so you always have someone to beat. Open an incognito window for a second player.
+
 ## Play it
 
 https://what-beats-this.vercel.app
 
-- Phone = controller: pick a nickname and a house (Gold or Indigo), read the law, snap one photo.
-- Laptop or projector = stage: open the same URL on a big screen. It shows the law (Arabic and French), the champion's photo and score, the roast wall, and a QR code for the room to join.
+- Phone = controller: get a funny nickname and a house (Gold or Indigo) automatically, read the law, snap one photo.
+- Laptop or projector = stage: open the same URL on a big screen. It shows the law in your language, the champion's photo and score, the roast wall, and a QR code for the room to join.
 - UI is English, French and Arabic (RTL); the device locale picks the default.
 
 ## How a round works
