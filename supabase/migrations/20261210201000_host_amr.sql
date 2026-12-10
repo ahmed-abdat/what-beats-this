@@ -1,5 +1,5 @@
 -- P1 from the host-controls auth review (2026-12-10).
-a listed email only makes a host when this session came from an email link.
+-- A listed email only makes a host when this session came from an email link.
 -- Stops a password account pre-registered on a host's email from inheriting the role.
 create or replace function public.is_host()
 returns boolean
