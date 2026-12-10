@@ -197,6 +197,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+function courtError(message: string | undefined): Response | undefined {
+  if (message === "court closed") return json({ closed: true }, 409);
+  if (message === "banned") return json({ banned: true }, 403);
+}
+
 function toBase64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -243,6 +248,8 @@ Deno.serve(async (req) => {
     photos.download(path),
     court.rpc("join_court").single(),
   ]);
+  const claimError = courtError(rateLimitError?.message);
+  if (claimError) return claimError;
   if (rateLimitError || typeof claimed !== "boolean") {
     console.warn("[judge] rate limit check failed:", rateLimitError?.message);
     return json({ recess: true }, 503);
@@ -259,7 +266,7 @@ Deno.serve(async (req) => {
   const { data: throne } = await admin
     .from("throne")
     .select(
-      "law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name",
+      "law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name, game_started_at",
     )
     .eq("id", 1)
     .single();
@@ -333,8 +340,14 @@ Deno.serve(async (req) => {
       p_score: verdict.score,
       p_joke: verdict.joke,
       p_image_url: imageUrl,
+      p_game_started_at: throne.game_started_at,
     })
     .single();
+  const verdictError = courtError(rpcError?.message);
+  if (verdictError) {
+    if (imageUrl) await crowned.remove([path]);
+    return verdictError;
+  }
   if (rpcError?.message === "slow down") {
     if (imageUrl) await crowned.remove([path]);
     return json({ error: "slow" }, 429);
@@ -352,15 +365,6 @@ Deno.serve(async (req) => {
     house: "gold" | "indigo";
   };
   if (!outcome.crowned && imageUrl) background(crowned.remove([path]));
-  background(admin.from("court_events").insert({
-    kind: "verdict",
-    label: verdict.label.slice(0, 60),
-    score: outcome.final_score,
-    joke: verdict.joke.slice(0, 200),
-    name: outcome.name,
-    house: outcome.house,
-    crowned: outcome.crowned,
-  }));
 
   return json({
     law: throne.law,

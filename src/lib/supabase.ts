@@ -8,6 +8,12 @@ export const supabase = createClient(
 export type House = "gold" | "indigo";
 
 export type Throne = {
+  // Older clients and preview fixtures may omit the host controls.
+  status?: "lobby" | "live" | "paused" | "ended";
+  round_seconds?: number;
+  jesters_enabled?: boolean;
+  voice_enabled?: boolean;
+  game_started_at?: string;
   law: string;
   round_no: number;
   round_ends_at: string;
@@ -63,6 +69,7 @@ export type Challenge = {
   house: House | null;
   image_url: string | null;
   created_at: string;
+  hidden?: boolean;
   round_no?: number | null;
   needed?: number | null;
 };
