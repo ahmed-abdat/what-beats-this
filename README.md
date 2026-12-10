@@ -24,12 +24,12 @@ https://what-beats-this.vercel.app
 1. A visible **law** sets what wins, e.g. SOFTER, SMALLER, MORE COLORFUL, STRANGER.
 2. Players photograph an object that fits the law better than the champion's.
 3. The Judge scores the photo 0-100 and speaks a one-line verdict.
-4. The crown **melts**: the champion's score drops by 1 point per second since crowning. To take the throne you must **beat the melted score by 3**.
+4. The crown **melts**: the champion's score drops by 1 point per second since crowning. To take the throne you must **beat the melted score by 3**. An empty throne takes any real object.
 5. Rounds last **45 s**. At the buzzer, whoever holds the throne wins the round for their house.
 6. The round winner **decrees the next law** during the first 10 s of the next round.
 7. Everyone gets a round recap: winning house, the decreed law, and awards (Most insulted, Closest call).
 
-Each player can submit one photo every 5 s.
+Each player can submit one photo every 8 s (30 per hour). Every 3rd round is a STRANGER wild card. When a round goes quiet, the Jester (an AI rival) fills an empty throne with an everyday object.
 
 ## Built on Supabase
 
