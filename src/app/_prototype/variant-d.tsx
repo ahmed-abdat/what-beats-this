@@ -41,7 +41,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { type Locale, lawName } from "@/lib/i18n";
-import { buzz, type Reaction, sfx, speak, useRoom } from "@/lib/room";
+import {
+  buzz,
+  type Reaction,
+  sfx,
+  speak,
+  stopSpeaking,
+  useRoom,
+} from "@/lib/room";
 import type { Challenge, House, Throne } from "@/lib/supabase";
 import type { VariantProps } from "./contract";
 
@@ -593,6 +600,8 @@ function readScene(p: VariantProps, c: Copy): Scene {
     };
   if (v?.kind === "recess")
     return { ...base, mood: "asleep", line: p.t.recess };
+  if (v?.kind === "closed")
+    return { ...base, mood: "asleep", line: p.t.closed };
   if (v?.kind === "slow") return { ...base, mood: "stern", line: p.t.slow };
   if (!p.throne.champion_name) return { ...base, line: c.emptyLine };
   return {
@@ -622,7 +631,16 @@ export function VariantD(props: VariantProps) {
   } = props;
   const c = COPY[locale];
   const desktop = useMedia("(min-width: 1024px)");
-  const room = useRoom();
+  const courtStatus = throne?.status ?? "live";
+  const active = courtStatus === "live";
+  const voiceEnabled = !!throne && throne.voice_enabled !== false;
+  const closed = verdict?.kind === "closed";
+  const notice = active
+    ? verdict?.kind === "banned"
+      ? "banned"
+      : null
+    : courtStatus;
+  const room = useRoom(!props.previewRanking);
   const [menu, setMenu] = useState(false);
   const [flash, setFlash] = useState(0);
   const [sound, setSound] = useState(false);
@@ -633,8 +651,11 @@ export function VariantD(props: VariantProps) {
   const needed = effective + 3;
   const finalRound = !!throne && throne.round_no % 3 === 0;
   const champHouse = throne?.champion_house ?? null;
-  const timeRatio = secondsLeft === null ? 0 : secondsLeft / ROUND_S;
-  const urgent = secondsLeft !== null && secondsLeft > 0 && secondsLeft <= 10;
+  const roundLength =
+    throne?.round_clock_seconds ?? throne?.round_seconds ?? ROUND_S;
+  const timeRatio = secondsLeft === null ? 0 : secondsLeft / roundLength;
+  const urgent =
+    active && secondsLeft !== null && secondsLeft > 0 && secondsLeft <= 10;
   const scoreRatio =
     throne && throne.champion_score > 0 ? effective / throne.champion_score : 0;
   const crowned =
@@ -645,7 +666,7 @@ export function VariantD(props: VariantProps) {
   // Phone: verdict sounds, crowned fanfare + burst.
   const seen = useRef<string | null>(null);
   useEffect(() => {
-    if (phase !== "result" || !verdict) return;
+    if (!active || phase !== "result" || !verdict) return;
     const key = JSON.stringify(verdict);
     if (seen.current === key) return;
     seen.current = key;
@@ -657,23 +678,40 @@ export function VariantD(props: VariantProps) {
         buzz([60, 40, 120]);
       }
     } else if (!desktop) sfx.gavel();
-  }, [phase, verdict, desktop]);
+  }, [active, phase, verdict, desktop]);
 
   // Phones buzz at 10 and 5; the stage ticks the last 10 s.
   useEffect(() => {
-    if (secondsLeft === null || props.intro) return;
+    if (!active || secondsLeft === null || props.intro) return;
     if (!desktop && (secondsLeft === 10 || secondsLeft === 5)) buzz(30);
     if (desktop && sound && secondsLeft > 0 && secondsLeft <= 10) sfx.tick();
-  }, [secondsLeft, desktop, sound, props.intro]);
+  }, [active, secondsLeft, desktop, sound, props.intro]);
 
-  // Stage: the Judge reads every room verdict aloud.
+  // Stage: the Judge reads room verdicts aloud only while the host allows it.
+  const voiced = useRef<typeof room.lastVerdict>(null);
+  useEffect(() => {
+    if (!desktop) return;
+    const v = room.lastVerdict;
+    if (!voiceEnabled || !active) {
+      voiced.current = v;
+      stopSpeaking();
+    } else if (!sound) {
+      stopSpeaking();
+    } else if (v && voiced.current !== v && Date.now() - v.at < 6000) {
+      voiced.current = v;
+      speak(v.joke, locale);
+    }
+  }, [room.lastVerdict, active, desktop, sound, locale, voiceEnabled]);
+
   const [roomV, setRoomV] = useState<typeof room.lastVerdict>(null);
   useEffect(() => {
     const v = room.lastVerdict;
-    if (!v || !desktop) return;
+    if (!v || !desktop || !active || Date.now() - v.at >= 6000) {
+      setRoomV(null);
+      return;
+    }
     setRoomV(v);
     if (sound) {
-      speak(v.joke, locale);
       if (v.kind === "rejected") sfx.objection();
       else if (v.crowned) sfx.fanfare();
       else sfx.gavel();
@@ -681,7 +719,7 @@ export function VariantD(props: VariantProps) {
     if (v.crowned) crownBurst([houseColor(v.house), "#F6EFE0"]);
     const id = setTimeout(() => setRoomV(null), 6000);
     return () => clearTimeout(id);
-  }, [room.lastVerdict, desktop, sound, locale]);
+  }, [room.lastVerdict, active, desktop, sound]);
 
   const onSnap = () => {
     sfx.shutter();
@@ -704,8 +742,8 @@ export function VariantD(props: VariantProps) {
 
       {/* ================= PHONE ================= */}
       <div className="lg:hidden">
-        <main className="vd-phone">
-          <Sensor throne={throne} c={c} />
+        <main className="vd-phone" data-status={notice ?? undefined}>
+          {!notice ? <Sensor throne={throne} c={c} /> : null}
           <div className="vd-hud">
             <header className="vd-top">
               <Logo locale={locale} className="vd-logo" />
@@ -718,95 +756,107 @@ export function VariantD(props: VariantProps) {
                 <Menu className="size-5" aria-hidden />
               </button>
             </header>
-            <LawBanner
-              loading={loading}
-              law={law}
-              t={t}
-              c={c}
-              round={throne?.round_no ?? 0}
-              finalRound={finalRound}
-            />
-            <div className="flex-1" />
-            {loading ? (
-              <div className="vd-skel-block">
-                <span className="vd-skel w-1/2" />
-                <span className="vd-skel w-2/3" />
-              </div>
+            {notice ? (
+              !desktop && <CourtStatus {...props} notice={notice} />
             ) : (
-              <Champion
-                throne={throne}
-                empty={empty}
-                effective={effective}
-                needed={needed}
-                ratio={scoreRatio}
-                c={c}
-                t={t}
-              />
+              <>
+                <LawBanner
+                  loading={loading}
+                  law={law}
+                  t={t}
+                  c={c}
+                  round={throne?.round_no ?? 0}
+                  finalRound={finalRound}
+                />
+                <div className="flex-1" />
+                {loading ? (
+                  <div className="vd-skel-block">
+                    <span className="vd-skel w-1/2" />
+                    <span className="vd-skel w-2/3" />
+                  </div>
+                ) : (
+                  <Champion
+                    throne={throne}
+                    empty={empty}
+                    effective={effective}
+                    needed={needed}
+                    ratio={scoreRatio}
+                    c={c}
+                    t={t}
+                  />
+                )}
+              </>
             )}
           </div>
         </main>
 
-        <section className="vd-record" aria-label={c.record}>
-          <JudgeBadge
-            mood={phase === "idle" ? scene.mood : "idle"}
-            line={
-              iAmChamp && secondsLeft !== null && throne
-                ? c.taunt(throne.champion_label, secondsLeft)
-                : phase === "idle"
-                  ? scene.line
-                  : (throne?.champion_joke ?? c.emptyLine)
-            }
-          />
-          <div className="vd-record-meta">
-            {me ? <HouseTag house={me.house} label={me.name} /> : null}
-            {throne ? (
-              <span className="vd-tally vd-num">
-                <i style={{ background: GOLD }} />
-                {throne.gold_wins}
-                <span className="opacity-50">:</span>
-                {throne.indigo_wins}
-                <i style={{ background: INDIGO }} />
-              </span>
+        {!notice ? (
+          <section className="vd-record" aria-label={c.record}>
+            <JudgeBadge
+              mood={phase === "idle" ? scene.mood : "idle"}
+              line={
+                iAmChamp && secondsLeft !== null && throne
+                  ? c.taunt(throne.champion_label, secondsLeft)
+                  : phase === "idle"
+                    ? scene.line
+                    : (throne?.champion_joke ?? c.emptyLine)
+              }
+            />
+            <div className="vd-record-meta">
+              {me ? <HouseTag house={me.house} label={me.name} /> : null}
+              {throne ? (
+                <span className="vd-tally vd-num">
+                  <i style={{ background: GOLD }} />
+                  {throne.gold_wins}
+                  <span className="opacity-50">:</span>
+                  {throne.indigo_wins}
+                  <i style={{ background: INDIGO }} />
+                </span>
+              ) : null}
+            </div>
+            <h2 className="vd-h">{c.record}</h2>
+            {!loading && props.feed.length > 0 ? (
+              <ReactBar c={c} onReact={onReact} />
             ) : null}
-          </div>
-          <h2 className="vd-h">{c.record}</h2>
-          {!loading && props.feed.length > 0 ? (
-            <ReactBar c={c} onReact={onReact} />
-          ) : null}
-          <Feed feed={props.feed} c={c} loading={loading} />
-        </section>
+            <Feed feed={props.feed} c={c} loading={loading} />
+          </section>
+        ) : null}
 
-        <footer className="vd-bottom">
-          <div className="vd-shutter-wrap">
-            <button
-              type="button"
-              className="vd-shutter"
-              onClick={onSnap}
-              disabled={loading || phase === "judging"}
-              aria-label={c.snap}
-              data-urgent={urgent}
-            >
-              <Ring
-                value={timeRatio}
-                size={92}
-                stroke={4}
-                color={urgent ? GOLD : "#F6EFE0"}
-              />
-              <span className="vd-disc" />
-            </button>
-            <span className="vd-snap-label">{c.snap}</span>
-            <span className="vd-secs vd-num" data-urgent={urgent}>
-              {secondsLeft === null ? "--" : secondsLeft}
-              {c.secs}
-            </span>
-          </div>
-        </footer>
+        {!notice || notice === "paused" ? (
+          <footer className="vd-bottom">
+            <div className="vd-shutter-wrap">
+              <button
+                type="button"
+                className="vd-shutter"
+                onClick={onSnap}
+                disabled={!!notice || loading || closed || phase === "judging"}
+                aria-label={c.snap}
+                data-urgent={urgent}
+              >
+                <Ring
+                  value={timeRatio}
+                  size={92}
+                  stroke={4}
+                  color={urgent ? GOLD : "#F6EFE0"}
+                />
+                <span className="vd-disc" />
+              </button>
+              <span className="vd-snap-label">{c.snap}</span>
+              <span className="vd-secs vd-num" data-urgent={urgent}>
+                {secondsLeft === null ? "--" : secondsLeft}
+                {c.secs}
+              </span>
+            </div>
+          </footer>
+        ) : null}
 
         <VerdictDrawer
           {...props}
           open={
             !desktop &&
-            (phase === "judging" || (phase === "result" && !crowned))
+            (closed ||
+              (!notice &&
+                (phase === "judging" || (phase === "result" && !crowned))))
           }
           scene={scene}
           c={c}
@@ -818,92 +868,96 @@ export function VariantD(props: VariantProps) {
       {/* ================= STAGE ================= */}
       <div className="vd-stage hidden lg:grid">
         <main className="vd-stage-photo">
-          <div className="vd-stage-hud">
-            <div className="vd-band-top">
-              <StageLaw
-                loading={loading}
-                lawCode={throne?.law}
-                locale={locale}
-                t={t}
-                c={c}
-                round={throne?.round_no ?? 0}
-                finalRound={finalRound}
-              />
-              <div className="vd-clock" data-urgent={urgent}>
-                <Ring
-                  value={timeRatio}
-                  size={136}
-                  stroke={6}
-                  color={urgent ? GOLD : "#F6EFE0"}
+          {notice ? (
+            desktop && <CourtStatus {...props} notice={notice} stage />
+          ) : (
+            <div className="vd-stage-hud">
+              <div className="vd-band-top">
+                <StageLaw
+                  loading={loading}
+                  lawCode={throne?.law}
+                  locale={locale}
+                  t={t}
+                  c={c}
+                  round={throne?.round_no ?? 0}
+                  finalRound={finalRound}
                 />
-                <span className="vd-num">
-                  {secondsLeft === null ? "--" : secondsLeft}
-                </span>
-              </div>
-            </div>
-            <div className="vd-band-mid">
-              <div className="vd-frame">
-                <Sensor throne={throne} c={c} />
-              </div>
-              <div className="vd-band-side">
-                {phase !== "idle" && !crowned ? (
-                  <StageVerdict
-                    {...props}
-                    scene={scene}
-                    c={c}
-                    onSnap={onSnap}
+                <div className="vd-clock" data-urgent={urgent}>
+                  <Ring
+                    value={timeRatio}
+                    size={136}
+                    stroke={6}
+                    color={urgent ? GOLD : "#F6EFE0"}
                   />
-                ) : roomV ? (
-                  <StageRoomVerdict v={roomV} c={c} t={t} locale={locale} />
-                ) : loading ? (
-                  <div className="vd-skel-block">
-                    <p className="vd-stage-label">{c.loading}</p>
-                  </div>
-                ) : (
-                  <>
-                    {champHouse && throne?.champion_name ? (
-                      <ChampTag
-                        house={champHouse}
-                        name={throne.champion_name}
-                        c={c}
-                      />
-                    ) : null}
-                    <p className="vd-stage-label">
-                      {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
-                    </p>
-                    <Score
-                      empty={empty}
-                      effective={effective}
-                      needed={needed}
-                      ratio={scoreRatio}
+                  <span className="vd-num">
+                    {secondsLeft === null ? "--" : secondsLeft}
+                  </span>
+                </div>
+              </div>
+              <div className="vd-band-mid">
+                <div className="vd-frame">
+                  <Sensor throne={throne} c={c} />
+                </div>
+                <div className="vd-band-side">
+                  {phase !== "idle" && !crowned ? (
+                    <StageVerdict
+                      {...props}
+                      scene={scene}
                       c={c}
-                      big
+                      onSnap={onSnap}
                     />
-                  </>
-                )}
+                  ) : roomV ? (
+                    <StageRoomVerdict v={roomV} c={c} t={t} locale={locale} />
+                  ) : loading ? (
+                    <div className="vd-skel-block">
+                      <p className="vd-stage-label">{c.loading}</p>
+                    </div>
+                  ) : (
+                    <>
+                      {champHouse && throne?.champion_name ? (
+                        <ChampTag
+                          house={champHouse}
+                          name={throne.champion_name}
+                          c={c}
+                        />
+                      ) : null}
+                      <p className="vd-stage-label">
+                        {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
+                      </p>
+                      <Score
+                        empty={empty}
+                        effective={effective}
+                        needed={needed}
+                        ratio={scoreRatio}
+                        c={c}
+                        big
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="vd-band-bot vd-stage-judge">
+                <JudgeMark
+                  mood={loading ? "thinking" : scene.mood}
+                  size={56}
+                  className="vd-mark"
+                />
+                <p>
+                  {loading
+                    ? c.loading
+                    : empty
+                      ? c.emptyLine
+                      : quote(scene.line, locale)}
+                </p>
               </div>
             </div>
-            <div className="vd-band-bot vd-stage-judge">
-              <JudgeMark
-                mood={loading ? "thinking" : scene.mood}
-                size={56}
-                className="vd-mark"
-              />
-              <p>
-                {loading
-                  ? c.loading
-                  : empty
-                    ? c.emptyLine
-                    : quote(scene.line, locale)}
-              </p>
-            </div>
-          </div>
+          )}
           <Floaters reactions={room.reactions} />
         </main>
         <Tower {...props} c={c} sound={sound} setSound={setSound} />
       </div>
 
-      {crowned && verdict?.kind === "verdict" ? (
+      {active && crowned && verdict?.kind === "verdict" ? (
         <CrownedTakeover
           v={verdict}
           preview={props.preview}
@@ -914,7 +968,7 @@ export function VariantD(props: VariantProps) {
         />
       ) : null}
       {buzzer && throne ? <Buzzer throne={throne} c={c} /> : null}
-      {props.intro ? (
+      {props.intro && !notice ? (
         <Intro
           c={c}
           me={me}
@@ -940,12 +994,70 @@ export function VariantD(props: VariantProps) {
         rtl={rtl}
         law={law}
         rounds={props.rounds}
+        previewRanking={props.previewRanking}
       />
     </div>
   );
 }
 
 /* ---------- pieces ---------- */
+function CourtStatus({
+  notice,
+  stage,
+  t,
+  locale,
+  me,
+  verdict,
+  previewRanking,
+  secondsLeft,
+}: Pick<
+  VariantProps,
+  "t" | "locale" | "me" | "verdict" | "previewRanking" | "secondsLeft"
+> & {
+  notice: "lobby" | "paused" | "ended" | "banned";
+  stage?: boolean;
+}) {
+  const title = notice === "banned" ? t.barred : t[notice];
+  const hint = {
+    lobby: t.lobbyHint,
+    paused: t.pausedHint,
+    banned: t.banned,
+    ended: null,
+  }[notice];
+  return (
+    <section className="vd-status">
+      <div aria-live="polite">
+        <JudgeMark
+          mood={notice === "banned" ? "stern" : "asleep"}
+          size={stage ? 96 : 64}
+          className="vd-mark"
+        />
+        <h1>{title}</h1>
+        {hint ? <p>{hint}</p> : null}
+        {!stage && notice !== "banned" && verdict?.kind === "banned" ? (
+          <p>{t.banned}</p>
+        ) : null}
+      </div>
+      {stage && notice === "paused" && secondsLeft !== null ? (
+        <p className="vd-status-clock vd-num">
+          {secondsLeft}
+          {COPY[locale].secs}
+        </p>
+      ) : null}
+      {notice === "ended" ? (
+        <HallOfFame
+          locale={locale}
+          limit={5}
+          meName={stage ? null : me?.name}
+          previewRows={previewRanking}
+          emptyMessage={t.noRanking}
+          className="vd-status-ranking"
+        />
+      ) : null}
+    </section>
+  );
+}
+
 function JudgeBadge({ mood, line }: { mood: Mood; line: string }) {
   return (
     <div className="vd-badge" aria-live="polite">
@@ -1238,10 +1350,12 @@ function Tower(
   },
 ) {
   const { throne, feed, c, locale, setLocale, sound, setSound } = props;
+  const status = throne?.status ?? "live";
+  const active = status === "live";
   const [host, setHost] = useState("");
   useEffect(() => setHost(window.location.host), []);
   return (
-    <aside className="vd-tower">
+    <aside className="vd-tower" data-status={status}>
       <header className="flex items-center justify-between gap-3">
         <Logo locale={locale} className="vd-logo vd-logo-xl" />
         <div className="flex items-center gap-2">
@@ -1255,10 +1369,7 @@ function Tower(
             onClick={() => {
               const on = !sound;
               setSound(on);
-              if (on) {
-                sfx.tick();
-                speak(" ", locale);
-              }
+              if (on) sfx.tick();
             }}
           >
             {sound ? (
@@ -1271,61 +1382,74 @@ function Tower(
         </div>
       </header>
 
-      <section className="vd-benches">
-        {(["gold", "indigo"] as const).map((h) => (
-          <div
-            key={h}
-            className="vd-bench"
-            style={{ "--h": houseColor(h) } as CSSProperties}
-            data-holds={throne?.champion_house === h}
-          >
-            <span className="vd-bench-name">{c.houseOf(c.house[h])}</span>
-            <b className="vd-num">
-              {h === "gold"
-                ? (throne?.gold_wins ?? 0)
-                : (throne?.indigo_wins ?? 0)}
-            </b>
-            <span className="vd-bench-sub">
-              {throne?.champion_house === h ? (
-                <>
-                  <Crown className="size-5" aria-hidden />
-                  {c.holds}
-                </>
-              ) : (
-                c.roundWins
-              )}
-            </span>
+      {status !== "lobby" ? (
+        <section className="vd-benches">
+          {(["gold", "indigo"] as const).map((h) => (
+            <div
+              key={h}
+              className="vd-bench"
+              style={{ "--h": houseColor(h) } as CSSProperties}
+              data-holds={status !== "ended" && throne?.champion_house === h}
+            >
+              <span className="vd-bench-name">{c.houseOf(c.house[h])}</span>
+              <b className="vd-num">
+                {h === "gold"
+                  ? (throne?.gold_wins ?? 0)
+                  : (throne?.indigo_wins ?? 0)}
+              </b>
+              <span className="vd-bench-sub">
+                {status !== "ended" && throne?.champion_house === h ? (
+                  <>
+                    <Crown className="size-5" aria-hidden />
+                    {c.holds}
+                  </>
+                ) : (
+                  c.roundWins
+                )}
+              </span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {active ? (
+        <HallOfFame
+          locale={locale}
+          limit={3}
+          className="vd-hof-wrap"
+          previewRows={props.previewRanking}
+        />
+      ) : null}
+
+      {active ? (
+        <section className="vd-tower-feed">
+          <h2 className="vd-h">{c.record}</h2>
+          <div className="vd-tower-scroll">
+            <Feed feed={feed} c={c} loading={!throne} />
           </div>
-        ))}
-      </section>
+        </section>
+      ) : null}
 
-      <HallOfFame locale={locale} limit={3} className="vd-hof-wrap" />
-
-      <section className="vd-tower-feed">
-        <h2 className="vd-h">{c.record}</h2>
-        <div className="vd-tower-scroll">
-          <Feed feed={feed} c={c} loading={!throne} />
-        </div>
-      </section>
-
-      <section className="vd-join">
-        <Qr />
-        <div className="min-w-0">
-          <p className="vd-join-t">{c.join}</p>
-          <p className="vd-join-url vd-num" dir="ltr" translate="no">
-            {host || " "}
-          </p>
-          <p className="vd-join-hint">{c.joinHint}</p>
-          <a
-            className="vd-vote"
-            href={VOTE_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {c.vote}
-          </a>
-        </div>
-      </section>
+      {status !== "ended" ? (
+        <section className="vd-join">
+          <Qr />
+          <div className="min-w-0">
+            <p className="vd-join-t">{c.join}</p>
+            <p className="vd-join-url vd-num" dir="ltr" translate="no">
+              {host || " "}
+            </p>
+            <p className="vd-join-hint">{c.joinHint}</p>
+            <a
+              className="vd-vote"
+              href={VOTE_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {c.vote}
+            </a>
+          </div>
+        </section>
+      ) : null}
     </aside>
   );
 }
@@ -1487,7 +1611,9 @@ function VerdictDrawer(
     onReact: (t: Reaction["type"]) => void;
   },
 ) {
-  const { open, phase, reset, rtl, locale, scene, c, t, onSnap } = props;
+  const { open, phase, verdict, reset, rtl, locale, scene, c, t, onSnap } =
+    props;
+  const closed = verdict?.kind === "closed";
   return (
     <Drawer
       open={open}
@@ -1518,11 +1644,13 @@ function VerdictDrawer(
           <VerdictBody {...props} />
           {phase === "result" ? (
             <>
-              <ReactBar c={c} onReact={props.onReact} />
+              {!closed ? <ReactBar c={c} onReact={props.onReact} /> : null}
               <div className="vd-actions">
-                <button type="button" className="vd-btn" onClick={onSnap}>
-                  {t.again}
-                </button>
+                {!closed ? (
+                  <button type="button" className="vd-btn" onClick={onSnap}>
+                    {t.again}
+                  </button>
+                ) : null}
                 <button type="button" className="vd-btn-ghost" onClick={reset}>
                   {c.back}
                 </button>
@@ -1772,6 +1900,7 @@ function CourtMenu({
   rtl,
   law,
   rounds,
+  previewRanking,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -1783,6 +1912,7 @@ function CourtMenu({
   rtl: boolean;
   law: string;
   rounds: VariantProps["rounds"];
+  previewRanking: VariantProps["previewRanking"];
 }) {
   const list = useMemo(() => rounds.slice(0, 3), [rounds]);
   return (
@@ -1805,6 +1935,7 @@ function CourtMenu({
             limit={5}
             meName={me?.name}
             className="vd-hof-wrap"
+            previewRows={previewRanking}
           />
         ) : null}
         {list.length ? (
@@ -1865,6 +1996,24 @@ const CSS = `
 .vd-h{ margin:0 0 10px; font-size:13px; font-weight:500; color:var(--dim); }
 .vd-logo{ font-size:15px; color:var(--cream); }
 .vd-logo-xl{ font-size:24px; }
+
+/* court status */
+.vd-phone[data-status]{ height:auto; min-height:100svh; }
+.vd-phone[data-status] .vd-hud{ position:relative; min-height:100svh; padding-block-end:40px; }
+.vd-phone[data-status=paused] .vd-hud{ padding-block-end:calc(env(safe-area-inset-bottom) + 160px); }
+.vd-status{ display:flex; flex-direction:column; justify-content:center; gap:24px; flex:1; padding-block:24px; }
+.vd-status h1{ margin:12px 0 0; font-size:clamp(32px,8vw,48px); font-weight:600; line-height:1.15; text-wrap:balance; }
+[dir=rtl] .vd-status h1{ line-height:1.35; }
+.vd-status p{ margin-block:8px 0; color:var(--dim); }
+.vd-status-ranking{ width:min(100%,36rem); }
+.vd-stage-photo:has(.vd-status){ overflow:auto; }
+.vd-stage .vd-status{ min-height:100%; padding:clamp(32px,5vw,80px); }
+.vd-stage .vd-status h1{ font-size:clamp(48px,5vw,80px); }
+.vd-stage .vd-status p, .vd-stage .vd-status .vd-h, .vd-stage .vd-hof-row{ font-size:22px; }
+.vd-stage .vd-status .vd-status-clock{ margin:0; font-size:48px; color:var(--gold); }
+.vd-tower[data-status=lobby] .vd-join{ margin-block:auto; flex-direction:column; align-items:flex-start; border:0; padding:0; }
+.vd-tower[data-status=lobby] .vd-qr{ width:clamp(140px,15vw,220px); height:auto; aspect-ratio:1; }
+.vd-tower[data-status=lobby] .vd-join-hint{ display:block; font-size:18px; }
 
 /* judge mark */
 .vd-judge{ color:var(--gold); overflow:visible; flex:none; --seam:var(--ink); }

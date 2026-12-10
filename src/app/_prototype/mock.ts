@@ -1,4 +1,6 @@
 // PROTOTYPE: ?state= previews so every variant can be judged in every state without playing.
+
+import type { HallOfFameRow } from "@/components/hall-of-fame";
 import type { Challenge, Round, Throne } from "@/lib/supabase";
 import type { VariantProps } from "./contract";
 
@@ -7,18 +9,27 @@ export const PREVIEW_STATES = [
   "loading",
   "empty",
   "throne",
+  "lobby",
+  "paused",
+  "ended",
   "judging",
   "crowned",
   "short",
   "rejected",
   "recess",
   "slow",
+  "closed",
+  "banned",
   "buzzer",
 ] as const;
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
 
 const THRONE: Throne = {
+  status: "live",
+  round_clock_seconds: 45,
+  voice_enabled: true,
+  jesters_enabled: true,
   law: "SOFTER",
   round_no: 2,
   round_ends_at: new Date(Date.now() + 27_000).toISOString(),
@@ -96,6 +107,33 @@ const ROUNDS: Round[] = [
   },
 ];
 
+const RANKING: HallOfFameRow[] = [
+  {
+    name: "Duke Pickle",
+    house: "gold",
+    crowns: 2,
+    best_score: 74,
+    best_label: "White feather",
+    tries: 2,
+  },
+  {
+    name: "Lady Sprout",
+    house: "gold",
+    crowns: 1,
+    best_score: 71,
+    best_label: "Brass doorknob",
+    tries: 2,
+  },
+  {
+    name: "Baroness Teapot",
+    house: "indigo",
+    crowns: 0,
+    best_score: 58,
+    best_label: "Rubber duck",
+    tries: 1,
+  },
+];
+
 export function mockProps(base: VariantProps, state: string): VariantProps {
   const p: VariantProps = {
     ...base,
@@ -112,6 +150,7 @@ export function mockProps(base: VariantProps, state: string): VariantProps {
     me: { id: "me", name: "Earl Noodle", house: "indigo", created_at: iso(0) },
     feed: FEED,
     rounds: ROUNDS,
+    previewRanking: RANKING,
     phase: "idle",
     verdict: null,
     preview: null,
@@ -213,6 +252,24 @@ export function mockProps(base: VariantProps, state: string): VariantProps {
         preview: shot,
         verdict: { kind: "slow" },
       };
+    case "lobby":
+      return {
+        ...p,
+        throne: { ...THRONE, status: state },
+        secondsLeft: null,
+        rounds: [],
+        previewRanking: [],
+      };
+    case "paused":
+      return {
+        ...p,
+        throne: { ...THRONE, status: state, paused_remaining_ms: 27_000 },
+      };
+    case "ended":
+      return { ...p, throne: { ...THRONE, status: state }, secondsLeft: null };
+    case "closed":
+    case "banned":
+      return { ...p, phase: "result", verdict: { kind: state } };
     case "buzzer":
       return { ...p, secondsLeft: 0, buzzer: true };
     default:

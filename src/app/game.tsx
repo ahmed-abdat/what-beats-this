@@ -66,6 +66,8 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
   });
   if (error) {
     const status = (error as { context?: Response }).context?.status;
+    if (status === 409) return { kind: "closed" };
+    if (status === 403) return { kind: "banned" };
     return status === 429 ? { kind: "slow" } : { kind: "recess" };
   }
   if (data?.rejected) return { kind: "rejected", joke: data.joke };
@@ -73,7 +75,7 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
   return { kind: "verdict", ...data };
 }
 
-function useLiveGame(locale: Locale) {
+function useLiveGame(locale: Locale, enabled: boolean) {
   const [throne, setThrone] = useState<Throne | null>(null);
   const [me, setMe] = useState<Player | null>(null);
   const [feed, setFeed] = useState<Challenge[]>([]);
@@ -81,22 +83,28 @@ function useLiveGame(locale: Locale) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    if (!enabled) return;
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    const loadThrone = () =>
-      supabase
-        .from("throne")
-        .select("*")
-        .eq("id", 1)
-        .single()
-        .then(({ data }) => data && setThrone(data as Throne));
-    loadThrone();
+    if (!enabled) return;
+    let receivedThroneUpdate = false;
+    let disposed = false;
+    supabase
+      .from("throne")
+      .select("*")
+      .eq("id", 1)
+      .single()
+      .then(({ data }) => {
+        if (data && !disposed && !receivedThroneUpdate)
+          setThrone(data as Throne);
+      });
     supabase
       .from("challenges")
       .select("*")
+      .eq("hidden", false)
       .order("created_at", { ascending: false })
       .limit(12)
       .then(({ data }) => data && setFeed(data as Challenge[]));
@@ -111,12 +119,23 @@ function useLiveGame(locale: Locale) {
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "throne" },
-        (p) => setThrone(p.new as Throne),
+        (p) => {
+          receivedThroneUpdate = true;
+          setThrone(p.new as Throne);
+        },
       )
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "challenges" },
         (p) => setFeed((f) => [p.new as Challenge, ...f].slice(0, 12)),
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "challenges" },
+        (p) => {
+          const c = p.new as Challenge;
+          if (c.hidden) setFeed((f) => f.filter((x) => x.id !== c.id));
+        },
       )
       .on(
         "postgres_changes",
@@ -140,29 +159,48 @@ function useLiveGame(locale: Locale) {
       })
       .catch(() => {});
     return () => {
+      disposed = true;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [enabled]);
 
+  const status = throne?.status ?? "live";
+  const active = !!throne && status === "live";
   const endsAt = throne?.round_ends_at
     ? Date.parse(throne.round_ends_at)
     : null;
-  const secondsLeft = endsAt
-    ? Math.max(0, Math.ceil((endsAt - now) / 1000))
-    : null;
-  const buzzer = endsAt !== null && now >= endsAt && now - endsAt < 4000;
+  const remainingMs =
+    status === "paused"
+      ? (throne?.paused_remaining_ms ?? null)
+      : active && endsAt !== null
+        ? endsAt - now
+        : null;
+  const secondsLeft =
+    remainingMs === null ? null : Math.max(0, Math.ceil(remainingMs / 1000));
+  const buzzer =
+    active && endsAt !== null && now >= endsAt && now - endsAt < 4000;
 
   // Whoever sees the clock hit zero nudges the server; tick_round is idempotent.
   const ticked = useRef<number | null>(null);
   useEffect(() => {
-    if (endsAt && now >= endsAt && ticked.current !== endsAt) {
+    if (
+      enabled &&
+      active &&
+      endsAt &&
+      now >= endsAt &&
+      ticked.current !== endsAt
+    ) {
       ticked.current = endsAt;
       supabase.rpc("tick_round").then(() => {});
     }
-  }, [endsAt, now]);
+  }, [enabled, active, endsAt, now]);
 
+  const scoreTime =
+    status === "paused" && throne?.paused_at
+      ? Date.parse(throne.paused_at)
+      : now;
   const effective = throne?.crowned_at
-    ? effectiveScore(throne, now)
+    ? effectiveScore(throne, scoreTime)
     : (throne?.champion_score ?? 0);
   return {
     throne,
@@ -187,7 +225,14 @@ export default function Game() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [intro, setIntro] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const live = useLiveGame(locale);
+  const live = useLiveGame(locale, !preview);
+  const courtLive = !!live.throne && (live.throne.status ?? "live") === "live";
+  const canSubmit =
+    !preview &&
+    courtLive &&
+    phase !== "judging" &&
+    verdict?.kind !== "closed" &&
+    verdict?.kind !== "banned";
   const rtl = locale === "ar";
 
   useEffect(() => {
@@ -203,6 +248,7 @@ export default function Game() {
 
   // Court Jesters: any open client nudges the server; it only moves when the round has been quiet.
   useEffect(() => {
+    if (preview || !courtLive || live.throne?.jesters_enabled === false) return;
     const id = setInterval(() => {
       supabase.rpc("jester_move").then(
         () => {},
@@ -210,12 +256,12 @@ export default function Game() {
       );
     }, 6000);
     return () => clearInterval(id);
-  }, []);
+  }, [preview, courtLive, live.throne?.jesters_enabled]);
 
   const lastFile = useRef<File | null>(null);
   const onFile = useCallback(
     async (file: File | undefined) => {
-      if (!file) return;
+      if (!file || !canSubmit) return;
       lastFile.current = file;
       setPhoto(URL.createObjectURL(file));
       setPhase("judging");
@@ -230,15 +276,16 @@ export default function Game() {
           v.kind === "verdict" && v.crowned ? [60, 40, 120] : 40,
         );
     },
-    [locale],
+    [canSubmit, locale],
   );
 
   const reset = useCallback(() => {
+    if (verdict?.kind === "banned") return;
     setPhase("idle");
     setVerdict(null);
     setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
-  }, []);
+  }, [verdict?.kind]);
 
   const base: VariantProps = {
     locale,
@@ -257,6 +304,7 @@ export default function Game() {
       } catch {}
     },
     snap: () => {
+      if (!canSubmit) return;
       if (phase === "result") reset();
       inputRef.current?.click();
     },
@@ -273,13 +321,14 @@ export default function Game() {
         accept="image/*"
         capture="environment"
         className="hidden"
+        disabled={!canSubmit}
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <C {...props} />
-      {preview ? null : (
+      {preview || !courtLive || verdict?.kind === "banned" ? null : (
         <LiveTicker myName={base.me?.name ?? null} locale={locale} />
       )}
-      {preview ? null : (
+      {preview || !courtLive ? null : (
         <RoundRecap
           throne={base.throne}
           rounds={base.rounds}
@@ -290,7 +339,7 @@ export default function Game() {
       )}
       {preview ? null : (
         <LawPicker
-          throne={base.throne}
+          throne={courtLive && verdict?.kind !== "banned" ? base.throne : null}
           rounds={base.rounds}
           me={base.me}
           locale={locale}

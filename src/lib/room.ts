@@ -34,12 +34,13 @@ function cleanReaction(p: unknown): Reaction | null {
   return { id: crypto.randomUUID(), type: r.type, house, x, at: Date.now() };
 }
 
-export function useRoom() {
+export function useRoom(enabled = true) {
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [lastVerdict, setLastVerdict] = useState<RoomVerdict | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const ch = supabase.channel("room", {
       config: { broadcast: { self: true } },
     });
@@ -77,19 +78,21 @@ export function useRoom() {
       .subscribe();
     channel.current = ch;
     return () => {
+      channel.current = null;
       supabase.removeChannel(ch);
     };
-  }, []);
+  }, [enabled]);
 
   // Prune old reactions so the list stays small.
   useEffect(() => {
+    if (!enabled) return;
     const id = setInterval(
       () =>
         setReactions((list) => list.filter((x) => Date.now() - x.at < 3000)),
       1000,
     );
     return () => clearInterval(id);
-  }, []);
+  }, [enabled]);
 
   return {
     reactions,
@@ -113,18 +116,33 @@ export function useRoom() {
 const voiceIds = new Map<string, number>();
 let playing: HTMLAudioElement | null = null;
 
+export function stopSpeaking(): void {
+  if (typeof window === "undefined") return;
+  playing?.pause();
+  playing = null;
+  window.speechSynthesis?.cancel();
+}
+
 /** The Judge reads verdicts aloud (stage screen): real AI voice, browser voice as fallback. */
 export function speak(text: string, locale: "en" | "fr" | "ar"): void {
   if (typeof window === "undefined") return;
+  stopSpeaking();
   const id = voiceIds.get(text.slice(0, 160));
-  if (!id) return machineVoice(text, locale);
+  if (!id) {
+    machineVoice(text, locale);
+    return;
+  }
   const audio = new Audio(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice?id=${id}`,
   );
-  playing?.pause();
   playing = audio;
-  audio.play().catch(() => machineVoice(text, locale));
-  audio.onerror = () => machineVoice(text, locale);
+  const fallback = () => {
+    if (playing !== audio) return;
+    playing = null;
+    machineVoice(text, locale);
+  };
+  audio.onerror = fallback;
+  audio.play().catch(fallback);
 }
 
 function machineVoice(text: string, locale: "en" | "fr" | "ar"): void {
@@ -141,7 +159,6 @@ function machineVoice(text: string, locale: "en" | "fr" | "ar"): void {
         /male|daniel|thomas|maged|google uk/i.test(x.name),
     ) ?? voices.find((x) => x.lang.startsWith(u.lang.slice(0, 2)));
   if (v) u.voice = v;
-  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
 }
 

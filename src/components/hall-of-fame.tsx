@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Locale } from "@/lib/i18n";
 import { type House, supabase } from "@/lib/supabase";
 
-type Row = {
+export type HallOfFameRow = {
   name: string;
   house: House | null;
   crowns: number;
@@ -28,13 +28,17 @@ export function HallOfFame({
   limit = 5,
   meName,
   className,
+  previewRows,
+  emptyMessage,
 }: {
   locale: Locale;
   limit?: number;
   meName?: string | null;
   className?: string;
+  previewRows?: HallOfFameRow[];
+  emptyMessage?: string;
 }) {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [liveRows, setLiveRows] = useState<HallOfFameRow[] | null>(null);
   const fetchRows = useCallback(async () => {
     const { data } = await supabase
       .from("hall_of_fame")
@@ -42,10 +46,11 @@ export function HallOfFame({
       .order("crowns", { ascending: false })
       .order("best_score", { ascending: false })
       .limit(50);
-    if (data) setRows(data as Row[]);
+    if (data) setLiveRows(data as HallOfFameRow[]);
   }, []);
 
   useEffect(() => {
+    if (previewRows) return;
     fetchRows();
     const ch = supabase
       .channel("hall")
@@ -60,20 +65,22 @@ export function HallOfFame({
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [fetchRows]);
+  }, [fetchRows, previewRows]);
 
+  const rows = previewRows ?? liveRows;
+  if (!rows || (!rows.length && !emptyMessage)) return null;
   const top = rows.slice(0, limit);
   const meIdx = meName ? rows.findIndex((r) => r.name === meName) : -1;
-  const shown: { r: Row; rank: number }[] = top.map((r, i) => ({
+  const shown: { r: HallOfFameRow; rank: number }[] = top.map((r, i) => ({
     r,
     rank: i + 1,
   }));
   if (meIdx >= limit) shown.push({ r: rows[meIdx], rank: meIdx + 1 });
-  if (!shown.length) return null;
 
   return (
     <section className={className}>
       <h3 className="vd-h">{TITLE[locale]}</h3>
+      {!rows.length ? <p className="vd-mini">{emptyMessage}</p> : null}
       <ol className="vd-hof">
         {shown.map(({ r, rank }) => (
           <li key={`${rank}-${r.name}`} className="vd-hof-row">

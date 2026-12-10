@@ -11,8 +11,11 @@ export type Throne = {
   // Older clients and preview fixtures may omit the host controls.
   status?: "lobby" | "live" | "paused" | "ended";
   round_seconds?: number;
+  round_clock_seconds?: number;
   jesters_enabled?: boolean;
   voice_enabled?: boolean;
+  paused_at?: string | null;
+  paused_remaining_ms?: number | null;
   game_started_at?: string;
   law: string;
   round_no: number;
@@ -98,5 +101,7 @@ export type Verdict =
       lawChanged: boolean;
     }
   | { kind: "rejected"; joke: string }
+  | { kind: "closed" }
+  | { kind: "banned" }
   | { kind: "recess" }
   | { kind: "slow" };

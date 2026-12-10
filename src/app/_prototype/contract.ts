@@ -1,4 +1,5 @@
 // PROTOTYPE: shared contract for the ?variant= UI prototypes on "/". Throw away the losers.
+import type { HallOfFameRow } from "@/components/hall-of-fame";
 import type { Locale, Strings } from "@/lib/i18n";
 import type { Challenge, Player, Round, Throne, Verdict } from "@/lib/supabase";
 
@@ -15,7 +16,7 @@ export type VariantProps = {
   law: string;
   /** Champion score after melting (1 pt/s), live, recomputed every second. */
   effective: number;
-  /** Seconds left in the 45 s round, or null when unknown. */
+  /** Seconds left in the round, frozen during recess. */
   secondsLeft: number | null;
   /** True for ~4 s after the round ends (buzzer moment). */
   buzzer: boolean;
@@ -29,6 +30,8 @@ export type VariantProps = {
   feed: Challenge[];
   /** Last finished rounds, newest first (max 3). */
   rounds: Round[];
+  /** Local ranking for a preview. Its presence disables live room requests. */
+  previewRanking?: HallOfFameRow[];
   /** First visit: show the intro (rules + your house/nickname reveal). */
   intro: boolean;
   dismissIntro: () => void;
