@@ -21,6 +21,12 @@ Deno.serve(async (req) => {
   if (!Number.isInteger(id) || id <= 0) return new Response("bad id", { status: 400, headers: CORS });
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+  // Each event is voiced at most once: later requests get the stored copy.
+  const file = `${id}.mp3`;
+  const stored = admin.storage.from("voice").getPublicUrl(file).data.publicUrl;
+  const head = await fetch(stored, { method: "HEAD" });
+  if (head.ok) return Response.redirect(stored, 302);
+
   const { data: event } = await admin
     .from("court_events")
     .select("joke, label, score, crowned, kind, created_at")
@@ -50,7 +56,9 @@ Deno.serve(async (req) => {
     console.warn("[voice] tts failed:", res.status, (await res.text()).slice(0, 200));
     return new Response("tts failed", { status: 502, headers: CORS });
   }
-  return new Response(res.body, {
+  const mp3 = new Uint8Array(await res.arrayBuffer());
+  await admin.storage.from("voice").upload(file, mp3, { contentType: "audio/mpeg", upsert: false });
+  return new Response(mp3, {
     headers: { ...CORS, "content-type": "audio/mpeg", "cache-control": "public, max-age=300" },
   });
 });
