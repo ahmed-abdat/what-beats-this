@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LawPicker, RoundRecap } from "@/components/law-picker";
 import { LiveTicker } from "@/components/live-ticker";
+import { Button } from "@/components/ui/button";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
   type Challenge,
@@ -196,9 +197,11 @@ export default function Game() {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [locale, rtl]);
 
+  const lastFile = useRef<File | null>(null);
   const onFile = useCallback(
     async (file: File | undefined) => {
       if (!file) return;
+      lastFile.current = file;
       setPhoto(URL.createObjectURL(file));
       setPhase("judging");
       setVerdict(null);
@@ -299,5 +302,77 @@ export default function Game() {
         />
       ) : null}
     </>
+  );
+}
+
+const BEAT = {
+  en: {
+    title: "The buzzer beat you",
+    sub: "Your photo was judged under the old law. New law:",
+    retry: "Enter it in this round",
+    other: "Snap another",
+  },
+  fr: {
+    title: "Le buzzer a été plus rapide",
+    sub: "Ta photo a été jugée sous l'ancienne loi. Nouvelle loi :",
+    retry: "La présenter à cette manche",
+    other: "Prendre une autre photo",
+  },
+  ar: {
+    title: "سبقتك الصافرة",
+    sub: "حُكم على صورتك بالقانون السابق. القانون الجديد:",
+    retry: "قدّمها في هذه الجولة",
+    other: "صوّر غرضًا آخر",
+  },
+} as const;
+
+/** A photo judged across the buzzer can't crown: explain it and offer to re-enter it under the new law. */
+function BuzzerBeat({
+  locale,
+  law,
+  onRetry,
+  onNew,
+}: {
+  locale: Locale;
+  law: string;
+  onRetry: () => void;
+  onNew: () => void;
+}) {
+  const c = BEAT[locale];
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setReady(true), 6000); // judge cooldown is 8 s per attempt
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div
+      dir={locale === "ar" ? "rtl" : "ltr"}
+      className="fixed inset-0 z-50 grid place-items-end bg-black/70 backdrop-blur-sm sm:place-items-center"
+    >
+      <div className="w-full max-w-md rounded-t-3xl bg-[#16130E] px-6 pt-7 pb-[max(24px,env(safe-area-inset-bottom))] text-[#F6EFE0] sm:rounded-3xl">
+        <h2 className="text-2xl font-semibold">{c.title}</h2>
+        <p className="mt-2 text-[#F6EFE0]/80">
+          {c.sub} <b className="text-[#E8B94A]">{law}</b>
+        </p>
+        <div className="mt-6 grid gap-3">
+          <Button
+            size="lg"
+            className="h-14 text-base font-semibold"
+            disabled={!ready}
+            onClick={onRetry}
+          >
+            {c.retry}
+          </Button>
+          <Button
+            size="lg"
+            variant="secondary"
+            className="h-14 text-base"
+            onClick={onNew}
+          >
+            {c.other}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
