@@ -209,22 +209,25 @@ Deno.serve(async (req) => {
   ) {
     return json({ error: "path" }, 400);
   }
+  const { data: claimed, error: rateLimitError } = await admin.rpc(
+    "claim_judge_attempt",
+    { p_player: user.id },
+  );
+  if (rateLimitError || typeof claimed !== "boolean") {
+    console.warn("[judge] rate limit check failed:", rateLimitError?.message);
+    return json({ recess: true }, 503);
+  }
+  if (!claimed) return json({ error: "slow" }, 429);
+
   const language = LANGUAGES[locale] ?? LANGUAGES.en;
 
   const photos = admin.storage.from("photos");
   const [
     { data: file, error: fileError },
     { data: throne },
-    { data: recentChallenges, error: rateLimitError },
   ] = await Promise.all([
     photos.download(path),
     admin.from("throne").select("law, champion_score").eq("id", 1).single(),
-    admin
-      .from("challenges")
-      .select("id")
-      .eq("player", user.id)
-      .gt("created_at", new Date(Date.now() - 5_000).toISOString())
-      .limit(1),
   ]);
   if (fileError || !file) return json({ error: "photo" }, 400);
 
@@ -232,11 +235,6 @@ Deno.serve(async (req) => {
   const { data: removed, error: removeError } = await photos.remove([path]);
   if (removeError || !removed?.length || !throne)
     return json({ error: "photo" }, 400);
-  if (rateLimitError) {
-    console.warn("[judge] rate limit check failed:", rateLimitError.message);
-    return json({ recess: true }, 503);
-  }
-  if (recentChallenges.length) return json({ error: "slow" }, 429);
 
   const mediaType = file.type === "image/webp" ? "image/webp" : "image/jpeg";
   const bytes = await file.arrayBuffer();
