@@ -985,13 +985,15 @@ function StageLaw({
       <h1 className="vd-stage-law-big">
         {lawName(lawCode, locale)} <span className="vd-law-wins">{t.wins}</span>
       </h1>
-      <p
-        className="vd-stage-law-small"
-        lang={second}
-        dir={second === "ar" ? "rtl" : "ltr"}
-      >
-        {lawName(lawCode, second)} {wins2}
-      </p>
+      {locale === "en" ? null : (
+        <p
+          className="vd-stage-law-small"
+          lang={second}
+          dir={second === "ar" ? "rtl" : "ltr"}
+        >
+          {lawName(lawCode, second)} {wins2}
+        </p>
+      )}
     </div>
   );
 }
