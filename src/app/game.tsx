@@ -5,7 +5,6 @@ import { FunctionRegion } from "@supabase/supabase-js";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LawPicker, RoundRecap } from "@/components/law-picker";
-import { LiveTicker } from "@/components/live-ticker";
 import { Button } from "@/components/ui/button";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
@@ -78,6 +77,7 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
 function useLiveGame(locale: Locale, enabled: boolean) {
   const [throne, setThrone] = useState<Throne | null>(null);
   const [me, setMe] = useState<Player | null>(null);
+  const [joinFailed, setJoinFailed] = useState(false);
   const [feed, setFeed] = useState<Challenge[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -134,7 +134,11 @@ function useLiveGame(locale: Locale, enabled: boolean) {
         { event: "UPDATE", schema: "public", table: "challenges" },
         (p) => {
           const c = p.new as Challenge;
-          if (c.hidden) setFeed((f) => f.filter((x) => x.id !== c.id));
+          setFeed((f) =>
+            c.hidden
+              ? f.filter((x) => x.id !== c.id)
+              : f.map((x) => (x.id === c.id ? c : x)),
+          );
         },
       )
       .on(
@@ -151,18 +155,37 @@ function useLiveGame(locale: Locale, enabled: boolean) {
           ),
       )
       .subscribe();
-    ensureUser()
-      .then(() => supabase.rpc("join_court"))
-      .then((res) => {
-        const row = Array.isArray(res?.data) ? res.data[0] : res?.data;
-        if (row) setMe(row as Player);
-      })
-      .catch(() => {});
     return () => {
       disposed = true;
       supabase.removeChannel(channel);
     };
   }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled || joinFailed) return;
+    let disposed = false;
+    ensureUser()
+      .then(() => supabase.rpc("join_court"))
+      .then(({ data, error }) => {
+        if (disposed) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (error || !row) setJoinFailed(true);
+        else setMe(row as Player);
+      })
+      .catch(() => {
+        if (!disposed) setJoinFailed(true);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [enabled, joinFailed]);
+
+  async function saveName(name: string) {
+    const { data, error } = await supabase.rpc("set_my_name", { p_name: name });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) throw new Error(error?.message ?? "Missing player");
+    setMe(row as Player);
+  }
 
   const status = throne?.status ?? "live";
   const active = !!throne && status === "live";
@@ -205,6 +228,9 @@ function useLiveGame(locale: Locale, enabled: boolean) {
   return {
     throne,
     me,
+    joinFailed,
+    retryJoin: () => setJoinFailed(false),
+    saveName,
     feed,
     rounds,
     secondsLeft,
@@ -224,6 +250,7 @@ export default function Game() {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [intro, setIntro] = useState(false);
+  const [previewName, setPreviewName] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const live = useLiveGame(locale, !preview);
   const courtLive = !!live.throne && (live.throne.status ?? "live") === "live";
@@ -310,7 +337,13 @@ export default function Game() {
     },
     reset,
   };
-  const props = preview ? mockProps(base, preview) : base;
+  const props = preview
+    ? mockProps(
+        { ...base, saveName: async (name) => setPreviewName(name) },
+        preview,
+        previewName,
+      )
+    : base;
   const { C } = VARIANTS[variant] ?? VARIANTS.d;
 
   return (
@@ -325,9 +358,6 @@ export default function Game() {
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <C {...props} />
-      {preview || !courtLive || verdict?.kind === "banned" ? null : (
-        <LiveTicker myName={base.me?.name ?? null} locale={locale} />
-      )}
       {preview || !courtLive ? null : (
         <RoundRecap
           throne={base.throne}

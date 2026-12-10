@@ -22,6 +22,9 @@ export type VariantProps = {
   buzzer: boolean;
   /** This player (nickname + house), null until joined. */
   me: Player | null;
+  joinFailed: boolean;
+  retryJoin: () => void;
+  saveName: (name: string) => Promise<void>;
   phase: Phase;
   verdict: Verdict | null;
   /** Object URL of the photo being judged / just judged. */

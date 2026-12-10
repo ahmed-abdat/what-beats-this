@@ -166,11 +166,12 @@ function machineVoice(text: string, locale: "en" | "fr" | "ar"): void {
 let ctx: AudioContext | null = null;
 function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
-  ctx ??= new (
+  const Audio =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext })
-      .webkitAudioContext
-  )();
+      .webkitAudioContext;
+  if (!Audio) return null;
+  ctx ??= new Audio();
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
@@ -214,6 +215,9 @@ function tone(
 }
 
 export const sfx = {
+  unlock() {
+    audio();
+  },
   shutter() {
     const a = audio();
     if (!a) return;

@@ -1,14 +1,14 @@
 "use client";
 
-import { Crown, Gavel, ShieldX } from "lucide-react";
+import { Crown, Gavel, Shield, ShieldX } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import type { Locale } from "@/lib/i18n";
+import { type Locale, strings } from "@/lib/i18n";
 import { type House, supabase } from "@/lib/supabase";
 
 type Event = {
   id: number;
-  kind: "verdict" | "rejected";
+  kind: "verdict" | "rejected" | "joined";
   label: string | null;
   score: number | null;
   joke: string;
@@ -28,13 +28,15 @@ const HOUSE_COLOR: Record<House, string> = {
   indigo: "#8F8FF0",
 };
 
-/** Phones see everyone else's verdicts live: a card slides in, the gavel strikes, it leaves after 4 s. */
+/** Phones see the room's verdicts. The stage announces newly named players. */
 export function LiveTicker({
   myName,
   locale,
+  stage = false,
 }: {
   myName: string | null;
   locale: Locale;
+  stage?: boolean;
 }) {
   const [event, setEvent] = useState<Event | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,14 +46,18 @@ export function LiveTicker({
 
   useEffect(() => {
     const ch = supabase
-      .channel("ticker")
+      .channel(stage ? "stage-ticker" : "ticker")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "court_events" },
         ({ new: row }) => {
           const e = row as Event;
-          if (e.kind !== "verdict" && e.kind !== "rejected") return;
-          if (e.name && e.name === me.current) return; // your own verdict has its own screen
+          if (stage) {
+            if (e.kind !== "joined" || !e.name || !e.house) return;
+          } else {
+            if (e.kind !== "verdict" && e.kind !== "rejected") return;
+            if (e.name && e.name === me.current) return;
+          }
           setEvent(e);
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => setEvent(null), 4200);
@@ -62,9 +68,11 @@ export function LiveTicker({
       supabase.removeChannel(ch);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, []);
+  }, [stage]);
 
   const c = COPY[locale];
+  const t = strings(locale);
+  const joined = event?.kind === "joined";
   const color =
     event?.kind === "rejected"
       ? "#C2405A"
@@ -72,10 +80,23 @@ export function LiveTicker({
         ? HOUSE_COLOR[event.house]
         : "#E8B94A";
   const Icon =
-    event?.kind === "rejected" ? ShieldX : event?.crowned ? Crown : Gavel;
+    event?.kind === "rejected"
+      ? ShieldX
+      : joined
+        ? Shield
+        : event?.crowned
+          ? Crown
+          : Gavel;
 
   return (
-    <div className="pointer-events-none fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-30 mx-auto max-w-md lg:hidden">
+    <div
+      aria-live="polite"
+      className={
+        stage
+          ? "pointer-events-none absolute inset-x-6 bottom-4 z-30 mx-auto max-w-lg"
+          : "pointer-events-none fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-30 mx-auto max-w-md lg:hidden"
+      }
+    >
       <AnimatePresence>
         {event ? (
           <motion.div
@@ -104,8 +125,17 @@ export function LiveTicker({
               <Icon className="size-5" aria-hidden />
             </motion.span>
             <div className="min-w-0 flex-1">
-              <p className="flex items-baseline gap-2 text-[15px] font-semibold leading-snug">
-                <span className="min-w-0 truncate">
+              <p
+                className="flex items-baseline gap-2 text-[15px] font-semibold leading-snug data-[stage=true]:text-2xl"
+                data-stage={stage}
+              >
+                <span
+                  className={
+                    joined
+                      ? "min-w-0 [overflow-wrap:anywhere]"
+                      : "min-w-0 truncate"
+                  }
+                >
                   {event.kind === "rejected" ? (
                     <span style={{ color }}>{c.objection}</span>
                   ) : (
@@ -119,8 +149,18 @@ export function LiveTicker({
                       >
                         {event.name}
                       </bdi>{" "}
-                      {event.crowned ? c.crowned : c.tried}{" "}
-                      <bdi>{event.label}</bdi>
+                      {joined ? (
+                        event.house === "gold" ? (
+                          t.joinedGold
+                        ) : (
+                          t.joinedIndigo
+                        )
+                      ) : (
+                        <>
+                          {event.crowned ? c.crowned : c.tried}{" "}
+                          <bdi>{event.label}</bdi>
+                        </>
+                      )}
                     </>
                   )}
                 </span>

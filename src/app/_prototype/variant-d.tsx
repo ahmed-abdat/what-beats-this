@@ -15,6 +15,8 @@ import { Cairo, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import QRCode from "qrcode";
 import {
   type CSSProperties,
+  type FormEvent,
+  type ReactNode,
   useEffect,
   useId,
   useMemo,
@@ -23,6 +25,7 @@ import {
 } from "react";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { HallOfFame } from "@/components/hall-of-fame";
+import { LiveTicker } from "@/components/live-ticker";
 import { LocaleMenu } from "@/components/locale-menu";
 import { AnimatedList } from "@/components/ui/animated-list";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,6 +36,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import {
   Sheet,
@@ -49,7 +53,7 @@ import {
   stopSpeaking,
   useRoom,
 } from "@/lib/room";
-import type { Challenge, House, Throne } from "@/lib/supabase";
+import type { Challenge, House, Player, Throne } from "@/lib/supabase";
 import type { VariantProps } from "./contract";
 
 const mono = JetBrains_Mono({
@@ -628,6 +632,7 @@ export function VariantD(props: VariantProps) {
     snap,
     reset,
     dismissIntro,
+    saveName,
   } = props;
   const c = COPY[locale];
   const desktop = useMedia("(min-width: 1024px)");
@@ -742,6 +747,9 @@ export function VariantD(props: VariantProps) {
 
       {/* ================= PHONE ================= */}
       <div className="lg:hidden">
+        {!desktop && !props.previewRanking && throne && !notice ? (
+          <LiveTicker myName={me?.name ?? null} locale={locale} />
+        ) : null}
         <main className="vd-phone" data-status={notice ?? undefined}>
           {!notice ? <Sensor throne={throne} c={c} /> : null}
           <div className="vd-hud">
@@ -868,6 +876,9 @@ export function VariantD(props: VariantProps) {
       {/* ================= STAGE ================= */}
       <div className="vd-stage hidden lg:grid">
         <main className="vd-stage-photo">
+          {desktop && !props.previewRanking ? (
+            <LiveTicker stage myName={null} locale={locale} />
+          ) : null}
           {notice ? (
             desktop && <CourtStatus {...props} notice={notice} stage />
           ) : (
@@ -970,16 +981,12 @@ export function VariantD(props: VariantProps) {
       {buzzer && throne ? <Buzzer throne={throne} c={c} /> : null}
       {props.intro && !notice ? (
         <Intro
+          {...props}
           c={c}
-          me={me}
-          law={law}
-          t={t}
-          locale={locale}
-          setLocale={setLocale}
           onEnter={() => {
-            sfx.gavel();
             setSound(true);
             dismissIntro();
+            sfx.gavel();
           }}
         />
       ) : null}
@@ -989,6 +996,7 @@ export function VariantD(props: VariantProps) {
         c={c}
         t={t}
         me={me}
+        saveName={saveName}
         locale={locale}
         setLocale={setLocale}
         rtl={rtl}
@@ -1839,6 +1847,115 @@ function Buzzer({ throne, c }: { throne: Throne; c: Copy }) {
   );
 }
 
+function NameEditor({
+  me,
+  c,
+  t,
+  submitLabel,
+  saveName,
+  onSaved,
+  onCancel,
+  children,
+}: {
+  me: Player;
+  c: Copy;
+  t: T;
+  submitLabel: string;
+  saveName: VariantProps["saveName"];
+  onSaved: () => void;
+  onCancel?: () => void;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(me.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<
+    "invalidName" | "banned" | "nameSaveError" | null
+  >(null);
+  const fromMenu = !!onCancel;
+
+  useEffect(() => {
+    if (fromMenu) input.current?.focus();
+  }, [fromMenu]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const trimmed = name.trim();
+    const length = [...trimmed].length;
+    if (length < 2 || length > 24 || /\p{Cc}/u.test(name)) {
+      setError("invalidName");
+      input.current?.focus();
+      return;
+    }
+
+    setError(null);
+    setSaving(true);
+    try {
+      await saveName(trimmed);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      setError(
+        message === "invalid name"
+          ? "invalidName"
+          : message === "banned"
+            ? "banned"
+            : "nameSaveError",
+      );
+      setSaving(false);
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <form className="vd-name-editor" onSubmit={submit}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id}>{c.yourName}</label>
+        <HouseTag house={me.house} label={c.houseOf(c.house[me.house])} />
+      </div>
+      <Input
+        ref={input}
+        id={id}
+        type="text"
+        dir="auto"
+        className="vd-name-input"
+        autoComplete="nickname"
+        value={name}
+        readOnly={saving}
+        aria-invalid={error === "invalidName"}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => {
+          setName(event.target.value);
+          setError(null);
+        }}
+      />
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="vd-name-error">
+          {t[error]}
+        </p>
+      ) : null}
+      <div className="mt-1 flex flex-wrap items-center gap-3">
+        <button type="submit" className="vd-btn flex-1" disabled={saving}>
+          {saving ? t.savingName : submitLabel}
+        </button>
+        {onCancel ? (
+          <button
+            type="button"
+            className="vd-btn-ghost"
+            disabled={saving}
+            onClick={onCancel}
+          >
+            {t.cancel}
+          </button>
+        ) : null}
+        {children}
+      </div>
+    </form>
+  );
+}
+
 function Intro({
   c,
   me,
@@ -1847,14 +1964,22 @@ function Intro({
   onEnter,
   locale,
   setLocale,
-}: {
+  saveName,
+  joinFailed,
+  retryJoin,
+}: Pick<
+  VariantProps,
+  | "me"
+  | "law"
+  | "t"
+  | "locale"
+  | "setLocale"
+  | "saveName"
+  | "joinFailed"
+  | "retryJoin"
+> & {
   c: Copy;
-  me: VariantProps["me"];
-  law: string;
-  t: T;
   onEnter: () => void;
-  locale: Locale;
-  setLocale: (l: Locale) => void;
 }) {
   return (
     <div
@@ -1877,13 +2002,34 @@ function Intro({
           </p>
         ) : null}
         <Rules c={c} />
-        <NamePlate me={me} c={c} />
-        <div className="flex items-center gap-3">
-          <button type="button" className="vd-btn flex-1" onClick={onEnter}>
-            {c.enter}
-          </button>
-          <LocaleMenu locale={locale} setLocale={setLocale} />
-        </div>
+        {me ? (
+          <NameEditor
+            key={me.id}
+            me={me}
+            c={c}
+            t={t}
+            submitLabel={c.enter}
+            saveName={(name) => {
+              sfx.unlock();
+              return saveName(name);
+            }}
+            onSaved={onEnter}
+          >
+            <LocaleMenu locale={locale} setLocale={setLocale} />
+          </NameEditor>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <output className="vd-mini flex-1">
+              {joinFailed ? t.nameLoadError : `${c.clerk}…`}
+            </output>
+            {joinFailed ? (
+              <button type="button" className="vd-btn" onClick={retryJoin}>
+                {t.retryName}
+              </button>
+            ) : null}
+            <LocaleMenu locale={locale} setLocale={setLocale} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1895,6 +2041,7 @@ function CourtMenu({
   c,
   t,
   me,
+  saveName,
   locale,
   setLocale,
   rtl,
@@ -1907,6 +2054,7 @@ function CourtMenu({
   c: Copy;
   t: T;
   me: VariantProps["me"];
+  saveName: VariantProps["saveName"];
   locale: Locale;
   setLocale: (l: Locale) => void;
   rtl: boolean;
@@ -1915,8 +2063,16 @@ function CourtMenu({
   previewRanking: VariantProps["previewRanking"];
 }) {
   const list = useMemo(() => rounds.slice(0, 3), [rounds]);
+  const [editing, setEditing] = useState(false);
+  const stopEditing = () => setEditing(false);
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) stopEditing();
+        onOpenChange(nextOpen);
+      }}
+    >
       <SheetContent
         side="bottom"
         dir={rtl ? "rtl" : "ltr"}
@@ -1924,7 +2080,31 @@ function CourtMenu({
         className={`${FONTS} vd-sheet vd-menu`}
       >
         <SheetTitle className="vd-menu-title">{c.menu}</SheetTitle>
-        <NamePlate me={me} c={c} />
+        {editing && me ? (
+          <NameEditor
+            key={me.id}
+            me={me}
+            c={c}
+            t={t}
+            submitLabel={t.saveName}
+            saveName={saveName}
+            onSaved={stopEditing}
+            onCancel={stopEditing}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <NamePlate me={me} c={c} />
+            {me ? (
+              <button
+                type="button"
+                className="vd-btn-ghost"
+                onClick={() => setEditing(true)}
+              >
+                {t.changeName}
+              </button>
+            ) : null}
+          </div>
+        )}
         <SheetDescription className="vd-mini">
           {law ? `${t.law}: ${law}` : c.loading}
         </SheetDescription>
@@ -2200,11 +2380,18 @@ const CSS = `
 /* intro */
 .vd-intro{ position:fixed; inset:0; z-index:60; display:grid; place-items:end center; background:rgba(13,11,8,.55); backdrop-filter:blur(6px); padding:12px; padding-bottom:calc(env(safe-area-inset-bottom) + 12px); }
 @media (min-width:1024px){ .vd-intro{ place-items:center; } }
-.vd-intro-card{ width:100%; max-width:460px; display:flex; flex-direction:column; gap:18px; padding:24px; border-radius:20px; background:var(--ink-2); box-shadow:0 24px 60px -20px rgba(0,0,0,.7); animation:vd-rise 420ms var(--ease-out) both; }
+.vd-intro-card{ width:100%; max-width:460px; max-block-size:calc(100dvh - 24px - env(safe-area-inset-bottom)); overflow:auto; display:flex; flex-direction:column; gap:18px; padding:24px; border-radius:20px; background:var(--ink-2); box-shadow:0 24px 60px -20px rgba(0,0,0,.7); animation:vd-rise 420ms var(--ease-out) both; }
 @keyframes vd-rise{ from{ opacity:0; transform:translateY(16px);} to{ opacity:1; transform:none;} }
 .vd-intro-pitch{ margin:14px 0 0; font-size:17px; line-height:1.45; color:var(--cream); }
 .vd-intro-title{ margin:0; font-size:28px; font-weight:600; line-height:1.15; }
 .vd-intro-law{ color:var(--gold); font-weight:600; }
+.vd-menu .vd-plate{ padding:0; border:0; }
+.vd-menu .vd-plate-name{ min-inline-size:0; overflow-wrap:anywhere; }
+.vd-name-editor{ display:grid; gap:8px; font-size:15px; }
+.vd-name-editor .vd-name-input{ min-block-size:44px; border:1px solid var(--line); border-radius:10px; background:var(--ink-3); padding-inline:12px; color:var(--cream); caret-color:var(--gold); font-size:16px; }
+.vd-name-editor .vd-name-input[aria-invalid=true]{ border-color:#F5A8AC; }
+.vd-name-editor button:disabled{ opacity:.65; }
+.vd-name-error{ margin:0; color:#F5A8AC; font-size:14px; }
 
 /* crowned takeover */
 .vd-take{ position:fixed; inset:0; z-index:50; display:grid; place-items:end center; overflow:auto; animation:vd-fade 300ms ease-out both; }

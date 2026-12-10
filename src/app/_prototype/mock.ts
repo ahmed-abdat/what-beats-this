@@ -134,7 +134,11 @@ const RANKING: HallOfFameRow[] = [
   },
 ];
 
-export function mockProps(base: VariantProps, state: string): VariantProps {
+export function mockProps(
+  base: VariantProps,
+  state: string,
+  previewName: string | null,
+): VariantProps {
   const p: VariantProps = {
     ...base,
     throne: THRONE,
@@ -147,7 +151,12 @@ export function mockProps(base: VariantProps, state: string): VariantProps {
     effective: 65,
     secondsLeft: 27,
     buzzer: false,
-    me: { id: "me", name: "Earl Noodle", house: "indigo", created_at: iso(0) },
+    me: {
+      id: "me",
+      name: previewName ?? "Earl Noodle",
+      house: "indigo",
+      created_at: iso(0),
+    },
     feed: FEED,
     rounds: ROUNDS,
     previewRanking: RANKING,
@@ -155,11 +164,12 @@ export function mockProps(base: VariantProps, state: string): VariantProps {
     verdict: null,
     preview: null,
     intro: false,
+    dismissIntro: () => {},
   };
   const shot = "/proto-feather.jpg";
   switch (state) {
     case "intro":
-      return { ...p, intro: true };
+      return { ...p, intro: previewName === null };
     case "loading":
       return {
         ...p,
