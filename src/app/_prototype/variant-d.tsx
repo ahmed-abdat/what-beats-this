@@ -94,8 +94,6 @@ const COPY = {
     round: "Round",
     final: "Wild card",
     beat: "Beat",
-    anyObject: "Any object takes it",
-    emptyLine: "The first real object takes the throne",
     melting: "melts 1 pt/s",
     jester: "Court Jester",
     house: { gold: "Gold", indigo: "Indigo" },
@@ -112,8 +110,6 @@ const COPY = {
     noWinner: "Nobody held the throne",
     next: "New law, empty throne",
     introTitle: "The throne is open",
-    introPitch:
-      "A live photo game for the whole room: snap a real object, the AI Judge scores and roasts it, the best one holds the throne",
     rules: [
       "Each round has a law: snap a real object that fits it",
       "The Judge scores it out of 100. The champion's score melts every second.",
@@ -144,16 +140,12 @@ const COPY = {
     linkCopied: "Link copied",
     shareCrown: (l: string, n: number) =>
       `I took the throne with ${l} (${n}). What beats this?`,
-    sharePlain: (l: string, n: number) =>
-      `My ${l} scored ${n}. What beats this?`,
     vote: "Enjoyed the court? Vote for What Beats This on Builder Day",
   },
   fr: {
     round: "Manche",
     final: "Joker",
     beat: "Dépasse",
-    anyObject: "Tout objet le prend",
-    emptyLine: "Le premier vrai objet prend le trône",
     melting: "fond de 1 pt/s",
     jester: "Bouffon de la cour",
     house: { gold: "Or", indigo: "Indigo" },
@@ -170,8 +162,6 @@ const COPY = {
     noWinner: "Personne n'a tenu le trône",
     next: "Nouvelle loi, trône vide",
     introTitle: "Le trône est à prendre",
-    introPitch:
-      "Un jeu photo en direct pour toute la salle : photographie un vrai objet, le Juge IA le note et le chambre, le meilleur garde le trône",
     rules: [
       "Chaque manche a sa loi : photographie un vrai objet qui la respecte",
       "Le Juge note sur 100, et le score du champion fond à chaque seconde",
@@ -203,15 +193,12 @@ const COPY = {
     linkCopied: "Lien copié",
     shareCrown: (l: string, n: number) =>
       `J'ai pris le trône avec ${l} (${n}). Qui bat ça ?`,
-    sharePlain: (l: string, n: number) => `Mon ${l} a fait ${n}. Qui bat ça ?`,
     vote: "La cour t'a plu ? Vote pour What Beats This au Builder Day",
   },
   ar: {
     round: "الجولة",
     final: "جولة المفاجأة",
     beat: "تجاوز",
-    anyObject: "أي غرض يأخذه",
-    emptyLine: "أول غرض حقيقي يأخذ العرش",
     melting: "يذوب نقطة كل ثانية",
     jester: "مهرّج البلاط",
     house: { gold: "الذهب", indigo: "النيل" },
@@ -228,8 +215,6 @@ const COPY = {
     noWinner: "ما صمد أحد على العرش",
     next: "قانون جديد، والعرش شاغر",
     introTitle: "العرش لمن يأخذه",
-    introPitch:
-      "لعبة تصوير مباشرة لكل من في القاعة: صوّر غرضًا حقيقيًا، يقيّمه القاضي الذكي ويسخر منه، والأفضل يحتفظ بالعرش",
     rules: [
       "لكل جولة قانون: صوِّر شيئًا حقيقيًا يوافقه",
       "يمنحه القاضي درجة من 100، ونقاط البطل تذوب مع كل ثانية",
@@ -260,8 +245,6 @@ const COPY = {
     linkCopied: "تم نسخ الرابط",
     shareCrown: (l: string, n: number) =>
       `أخذت العرش بـ «${l}» (${n}). من يتفوق على هذا؟`,
-    sharePlain: (l: string, n: number) =>
-      `«${l}» حصل على ${n}. من يتفوق على هذا؟`,
     vote: "أعجبتك المحكمة؟ صوّت لـ What Beats This في Builder Day",
   },
 } as const;
@@ -512,7 +495,7 @@ function quote(text: string, locale: Locale) {
   return (
     <>
       {o}
-      <bdi>{text}</bdi>
+      <bdi dir="auto">{text}</bdi>
       {e}
     </>
   );
@@ -568,7 +551,7 @@ function ReactBar({
 }
 
 /* ---------- photo ---------- */
-function Sensor({ throne, c }: { throne: Throne | null; c: Copy }) {
+function Sensor({ throne }: { throne: Throne | null }) {
   const empty = throne && !throne.champion_name;
   return (
     <div className="vd-sensor" aria-hidden="true">
@@ -578,7 +561,6 @@ function Sensor({ throne, c }: { throne: Throne | null; c: Copy }) {
       ) : (
         <div className="vd-void">
           <LogoMark className="vd-void-mark" />
-          {throne ? <p className="vd-void-text">{c.emptyLine}</p> : null}
         </div>
       )}
       <div className="vd-scrim" />
@@ -626,11 +608,10 @@ function readScene(p: VariantProps, c: Copy, championLine: string): Scene {
       tone: "objection",
     };
   if (v?.kind === "recess")
-    return { ...base, mood: "asleep", line: p.t.recess };
+    return { ...base, mood: "stern", line: p.t.judgeMissed };
   if (v?.kind === "closed")
     return { ...base, mood: "asleep", line: p.t.closed };
   if (v?.kind === "slow") return { ...base, mood: "stern", line: p.t.slow };
-  if (!p.throne.champion_name) return { ...base, line: c.emptyLine };
   return {
     ...base,
     line: championLine,
@@ -678,15 +659,16 @@ export function VariantD(props: VariantProps) {
     : undefined;
   const championLabel = jesterEntry?.label ?? throne?.champion_label;
   const championJoke = jesterEntry?.joke ?? throne?.champion_joke;
+  const loading = throne === null;
+  const empty = !!throne && !throne.champion_name;
   const scene = readScene(
     props,
     c,
-    championJoke ?? championLabel ?? c.emptyLine,
+    empty ? t.emptyThroneHint : (championJoke ?? championLabel ?? ""),
   );
 
-  const loading = throne === null;
-  const empty = !!throne && !throne.champion_name;
   const needed = effective + 3;
+  const snapLabelId = useId();
   const finalRound = !!throne && throne.round_no % 3 === 0;
   const champHouse = jester ? null : (throne?.champion_house ?? null);
   const roundLength =
@@ -762,6 +744,24 @@ export function VariantD(props: VariantProps) {
     return () => clearTimeout(id);
   }, [room.lastVerdict, active, desktop, sound]);
 
+  const roomCrown =
+    roomV?.crowned &&
+    roomV.name &&
+    roomV.house &&
+    roomV.label &&
+    roomV.score !== undefined
+      ? {
+          name: roomV.name,
+          house: roomV.house,
+          label: roomV.label,
+          score: roomV.score,
+          joke: roomV.joke,
+        }
+      : null;
+  const ownCrown =
+    active && crowned && verdict?.kind === "verdict" ? verdict : null;
+  const stageCrown = desktop && active ? roomCrown : null;
+  const stageHasVerdict = (phase !== "idle" && !crowned) || !!roomV;
   const onSnap = () => {
     sfx.shutter();
     setFlash((f) => f + 1);
@@ -771,8 +771,7 @@ export function VariantD(props: VariantProps) {
   // An open modal (intro, crowned takeover) makes the game behind it inert.
   // The stage (desktop/projector) never shows the intro: it is the phone's name and rules card.
   const showIntro = !!props.intro && !notice && !desktop;
-  const modalOpen =
-    (active && crowned && verdict?.kind === "verdict") || showIntro;
+  const modalOpen = !!ownCrown || !!stageCrown || showIntro;
 
   return (
     <div
@@ -792,7 +791,7 @@ export function VariantD(props: VariantProps) {
           <LiveTicker myName={me?.name ?? null} locale={locale} />
         ) : null}
         <main className="vd-phone" data-status={notice ?? undefined}>
-          {!notice ? <Sensor throne={throne} c={c} /> : null}
+          {!notice ? <Sensor throne={throne} /> : null}
           <div className="vd-hud">
             <header className="vd-top">
               <Logo locale={locale} className="vd-logo" />
@@ -850,7 +849,7 @@ export function VariantD(props: VariantProps) {
                   ? c.taunt(throne.champion_label, secondsLeft)
                   : phase === "idle"
                     ? scene.line
-                    : (championJoke ?? c.emptyLine)
+                    : (championJoke ?? t.emptyThroneHint)
               }
             />
             <div className="vd-record-meta">
@@ -873,15 +872,15 @@ export function VariantD(props: VariantProps) {
           </section>
         ) : null}
 
-        {!notice || notice === "paused" ? (
+        {!notice ? (
           <footer className="vd-bottom">
             <div className="vd-shutter-wrap">
               <button
                 type="button"
                 className="vd-shutter"
                 onClick={onSnap}
-                disabled={!!notice || loading || closed || phase === "judging"}
-                aria-label={c.snap}
+                disabled={loading || closed || phase === "judging"}
+                aria-labelledby={snapLabelId}
                 data-urgent={urgent}
               >
                 <Ring
@@ -892,7 +891,21 @@ export function VariantD(props: VariantProps) {
                 />
                 <span className="vd-disc" />
               </button>
-              <span className="vd-snap-label">{c.snap}</span>
+              <span className="vd-snap-label" id={snapLabelId}>
+                {law ? (
+                  <>
+                    {t.snapSomething} <bdi>{law}</bdi>
+                    {!empty ? (
+                      <span className="vd-snap-target">
+                        {" · "}
+                        {t.beatTarget} <bdi className="vd-num">{needed}</bdi>
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  c.snap
+                )}
+              </span>
               <span className="vd-secs vd-num" data-urgent={urgent}>
                 {secondsLeft === null ? "--" : secondsLeft}
                 {c.secs}
@@ -912,12 +925,15 @@ export function VariantD(props: VariantProps) {
           scene={scene}
           c={c}
           onSnap={onSnap}
-          onReact={onReact}
         />
       </div>
 
       {/* ================= STAGE ================= */}
-      <div className="vd-stage hidden lg:grid" inert={modalOpen}>
+      <div
+        className="vd-stage hidden lg:grid"
+        data-status={notice}
+        inert={modalOpen}
+      >
         <main className="vd-stage-photo">
           {desktop && !props.previewRanking ? (
             <LiveTicker stage myName={null} locale={locale} />
@@ -950,16 +966,11 @@ export function VariantD(props: VariantProps) {
               </div>
               <div className="vd-band-mid">
                 <div className="vd-frame">
-                  <Sensor throne={throne} c={c} />
+                  <Sensor throne={throne} />
                 </div>
                 <div className="vd-band-side">
                   {phase !== "idle" && !crowned ? (
-                    <StageVerdict
-                      {...props}
-                      scene={scene}
-                      c={c}
-                      onSnap={onSnap}
-                    />
+                    <StageVerdict {...props} scene={scene} c={c} />
                   ) : roomV ? (
                     <StageRoomVerdict v={roomV} c={c} t={t} locale={locale} />
                   ) : loading ? (
@@ -985,26 +996,23 @@ export function VariantD(props: VariantProps) {
                         needed={needed}
                         ratio={scoreRatio}
                         c={c}
+                        emptyHint={t.emptyThroneHint}
                         big
                       />
                     </>
                   )}
                 </div>
               </div>
-              <div className="vd-band-bot vd-stage-judge">
-                <JudgeMark
-                  mood={loading ? "thinking" : scene.mood}
-                  size={56}
-                  className="vd-mark"
-                />
-                <p>
-                  {loading
-                    ? c.loading
-                    : empty
-                      ? c.emptyLine
-                      : quote(scene.line, locale)}
-                </p>
-              </div>
+              {!stageHasVerdict && !empty ? (
+                <div className="vd-band-bot vd-stage-judge">
+                  <JudgeMark
+                    mood={loading ? "thinking" : scene.mood}
+                    size={56}
+                    className="vd-mark"
+                  />
+                  <p>{loading ? c.loading : quote(scene.line, locale)}</p>
+                </div>
+              ) : null}
             </div>
           )}
           <Floaters reactions={room.reactions} />
@@ -1012,14 +1020,28 @@ export function VariantD(props: VariantProps) {
         <Tower {...props} c={c} sound={sound} setSound={setSound} />
       </div>
 
-      {active && crowned && verdict?.kind === "verdict" ? (
+      {ownCrown ? (
         <CrownedTakeover
-          v={verdict}
+          v={ownCrown}
           preview={props.preview}
           c={c}
           locale={locale}
-          onBack={reset}
-          onReact={onReact}
+          championScore={ownCrown.championScore}
+          controls={desktop ? undefined : { onBack: reset, onReact }}
+        />
+      ) : stageCrown ? (
+        <CrownedTakeover
+          key={roomV?.at}
+          v={stageCrown}
+          preview={
+            throne?.champion_name === stageCrown.name &&
+            throne.champion_label === stageCrown.label &&
+            throne.champion_score === stageCrown.score
+              ? (throne.champion_image_url ?? null)
+              : null
+          }
+          c={c}
+          locale={locale}
         />
       ) : null}
       {buzzer && throne ? (
@@ -1078,14 +1100,26 @@ function CourtStatus({
     banned: t.banned,
     ended: null,
   }[notice];
+  const lobby = notice === "lobby";
+  const c = COPY[locale];
   return (
-    <section className="vd-status">
+    <section className="vd-status" data-status={notice}>
+      {stage && lobby ? <StageJoin c={c} lobby /> : null}
       <div aria-live="polite">
-        <JudgeMark
-          mood={notice === "banned" ? "stern" : "asleep"}
-          size={stage ? 96 : 64}
-          className="vd-mark"
-        />
+        {!stage || !lobby ? (
+          <JudgeMark
+            mood={notice === "banned" ? "stern" : "asleep"}
+            size={stage ? 96 : 64}
+            className="vd-mark"
+          />
+        ) : null}
+        {!stage && lobby && me ? (
+          <div className="vd-lobby-player">
+            <strong>{t.youAreIn}</strong>
+            <bdi>{me.name}</bdi>
+            <HouseTag house={me.house} label={c.houseOf(c.house[me.house])} />
+          </div>
+        ) : null}
         <h1>{title}</h1>
         {hint ? <p>{hint}</p> : null}
         {!stage && notice !== "banned" && verdict?.kind === "banned" ? (
@@ -1095,7 +1129,7 @@ function CourtStatus({
       {stage && notice === "paused" && secondsLeft !== null ? (
         <p className="vd-status-clock vd-num">
           {secondsLeft}
-          {COPY[locale].secs}
+          {c.secs}
         </p>
       ) : null}
       {notice === "ended" ? (
@@ -1219,6 +1253,7 @@ function Score({
   needed,
   ratio,
   c,
+  emptyHint,
   big = false,
 }: {
   empty: boolean;
@@ -1226,6 +1261,7 @@ function Score({
   needed: number;
   ratio: number;
   c: Copy;
+  emptyHint: string;
   big?: boolean;
 }) {
   const size = big ? 184 : 104;
@@ -1243,7 +1279,7 @@ function Score({
       </div>
       <div className="vd-beat">
         {empty ? (
-          <span className="vd-beat-any">{c.anyObject}</span>
+          <span className="vd-beat-any">{emptyHint}</span>
         ) : (
           <>
             <span>{c.beat}</span>
@@ -1286,8 +1322,8 @@ function Champion({
             jester={jester}
             c={c}
           />
-          <span className="vd-mini vd-num">
-            {throne.defences} {t.defences}
+          <span className="vd-defences">
+            <bdi className="vd-num">{throne.defences}</bdi> {t.defences}
           </span>
         </div>
       ) : null}
@@ -1298,6 +1334,7 @@ function Champion({
         needed={needed}
         ratio={ratio}
         c={c}
+        emptyHint={t.emptyThroneHint}
       />
     </section>
   );
@@ -1392,14 +1429,36 @@ function Qr() {
   return (
     <svg
       className="vd-qr"
-      viewBox={`-2 -2 ${d.n + 4} ${d.n + 4}`}
+      viewBox={`-4 -4 ${d.n + 8} ${d.n + 8}`}
       role="img"
       aria-label="QR"
       shapeRendering="crispEdges"
     >
-      <rect x="-2" y="-2" width={d.n + 4} height={d.n + 4} fill="#F6EFE0" />
       <path d={d.path} fill="#0D0B08" />
     </svg>
+  );
+}
+
+function StageJoin({ c, lobby = false }: { c: Copy; lobby?: boolean }) {
+  const [host, setHost] = useState("");
+  useEffect(() => setHost(window.location.host), []);
+  return (
+    <section className="vd-join" data-lobby={lobby}>
+      {lobby ? <p className="vd-join-t">{c.join}</p> : null}
+      <Qr />
+      <div className="min-w-0">
+        {!lobby ? <p className="vd-join-t">{c.join}</p> : null}
+        <p className="vd-join-url vd-num">
+          <bdi dir="ltr" translate="no">
+            {host}
+          </bdi>
+        </p>
+        <p className="vd-join-hint">{c.joinHint}</p>
+        <a className="vd-vote" href={VOTE_URL} target="_blank" rel="noreferrer">
+          {c.vote}
+        </a>
+      </div>
+    </section>
   );
 }
 
@@ -1418,8 +1477,6 @@ function Tower(
     status !== "ended" && throne?.champion_player === JESTER_PLAYER_ID;
   const holdingHouse =
     status === "ended" || jesterHolds ? null : throne?.champion_house;
-  const [host, setHost] = useState("");
-  useEffect(() => setHost(window.location.host), []);
   return (
     <aside className="vd-tower" data-status={status}>
       <header className="flex items-center justify-between gap-3">
@@ -1501,26 +1558,7 @@ function Tower(
         </section>
       ) : null}
 
-      {status !== "ended" ? (
-        <section className="vd-join">
-          <Qr />
-          <div className="min-w-0">
-            <p className="vd-join-t">{c.join}</p>
-            <p className="vd-join-url vd-num" dir="ltr" translate="no">
-              {host || " "}
-            </p>
-            <p className="vd-join-hint">{c.joinHint}</p>
-            <a
-              className="vd-vote"
-              href={VOTE_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {c.vote}
-            </a>
-          </div>
-        </section>
-      ) : null}
+      {status !== "lobby" && status !== "ended" ? <StageJoin c={c} /> : null}
     </aside>
   );
 }
@@ -1566,9 +1604,15 @@ function Bubble({
           )}
         </p>
       ) : null}
-      <p className="vd-bubble-text">
-        {scene.title ? quote(scene.line, locale) : scene.line}
-      </p>
+      {scene.line ? (
+        <p className="vd-bubble-text">
+          {scene.title ? (
+            quote(scene.line, locale)
+          ) : (
+            <bdi dir="auto">{scene.line}</bdi>
+          )}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1577,18 +1621,14 @@ function ShareButton({
   c,
   label,
   score,
-  crowned,
 }: {
   c: Copy;
   label: string;
   score: number;
-  crowned: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const onShare = async () => {
-    const text = crowned
-      ? c.shareCrown(label, score)
-      : c.sharePlain(label, score);
+    const text = c.shareCrown(label, score);
     const url = window.location.origin;
     try {
       if (typeof navigator.share === "function") {
@@ -1679,11 +1719,9 @@ function VerdictDrawer(
     scene: Scene;
     c: Copy;
     onSnap: () => void;
-    onReact: (t: Reaction["type"]) => void;
   },
 ) {
-  const { open, phase, verdict, reset, rtl, locale, scene, c, t, onSnap } =
-    props;
+  const { open, phase, verdict, reset, rtl, locale, scene, t, onSnap } = props;
   const closed = verdict?.kind === "closed";
   return (
     <Drawer
@@ -1714,27 +1752,16 @@ function VerdictDrawer(
           </div>
           <VerdictBody {...props} />
           {phase === "result" ? (
-            <>
-              {!closed ? <ReactBar c={c} onReact={props.onReact} /> : null}
-              <div className="vd-actions">
-                {!closed ? (
-                  <button type="button" className="vd-btn" onClick={onSnap}>
-                    {t.again}
-                  </button>
-                ) : null}
-                <button type="button" className="vd-btn-ghost" onClick={reset}>
-                  {c.back}
+            <div className="vd-actions">
+              {!closed ? (
+                <button type="button" className="vd-btn" onClick={onSnap}>
+                  {t.again}
                 </button>
-              </div>
-              {props.verdict?.kind === "verdict" ? (
-                <ShareButton
-                  c={c}
-                  label={props.verdict.label}
-                  score={props.verdict.score}
-                  crowned={props.verdict.crowned}
-                />
               ) : null}
-            </>
+              <button type="button" className="vd-btn-ghost" onClick={reset}>
+                {t.back}
+              </button>
+            </div>
           ) : null}
         </div>
       </DrawerContent>
@@ -1743,12 +1770,37 @@ function VerdictDrawer(
 }
 
 /* ---------- verdict: stage ---------- */
-function StageVerdict(
-  props: VariantProps & { scene: Scene; c: Copy; onSnap: () => void },
-) {
-  const { scene, locale } = props;
+function StageChallenger({
+  name,
+  house,
+  c,
+}: {
+  name: string;
+  house?: House;
+  c: Copy;
+}) {
+  return (
+    <p className="vd-stage-challenger">
+      <bdi>{name}</bdi>
+      {house ? (
+        <HouseTag house={house} label={c.houseOf(c.house[house])} />
+      ) : null}
+    </p>
+  );
+}
+
+function StageVerdict(props: VariantProps & { scene: Scene; c: Copy }) {
+  const { scene, locale, verdict, me, c } = props;
+  const challenger = verdict?.kind === "verdict" ? verdict : me;
   return (
     <section className="vd-stage-verdict" aria-live="polite">
+      {challenger ? (
+        <StageChallenger
+          name={challenger.name}
+          house={challenger.house}
+          c={c}
+        />
+      ) : null}
       <div className="vd-judge-row">
         <JudgeMark
           mood={scene.mood}
@@ -1786,6 +1838,13 @@ function StageRoomVerdict({
   return (
     <section className="vd-stage-verdict" aria-live="polite">
       {rejected ? <p className="vd-stamp">{t.rejected}</p> : null}
+      {v.name ? (
+        <StageChallenger
+          name={entry ? c.jester : v.name}
+          house={v.house}
+          c={c}
+        />
+      ) : null}
       <div className="vd-judge-row">
         <JudgeMark
           mood={scene.mood}
@@ -1797,9 +1856,6 @@ function StageRoomVerdict({
       </div>
       {v.label ? (
         <p className="vd-stage-label">
-          {v.name && v.house ? (
-            <HouseTag house={v.house} label={v.name} />
-          ) : null}{" "}
           <bdi>{entry?.label ?? v.label}</bdi>{" "}
           <b className="vd-num">{v.score}</b>
         </p>
@@ -1814,23 +1870,32 @@ function CrownedTakeover({
   preview,
   c,
   locale,
-  onBack,
-  onReact,
+  championScore,
+  controls,
 }: {
-  v: Extract<NonNullable<VariantProps["verdict"]>, { kind: "verdict" }>;
+  v: Pick<
+    Extract<NonNullable<VariantProps["verdict"]>, { kind: "verdict" }>,
+    "name" | "house" | "label" | "score" | "joke"
+  >;
   preview: string | null;
   c: Copy;
   locale: Locale;
-  onBack: () => void;
-  onReact: (t: Reaction["type"]) => void;
+  championScore?: number;
+  controls?: { onBack: () => void; onReact: (t: Reaction["type"]) => void };
 }) {
-  const delta = Math.max(0, v.score - v.championScore);
+  const delta =
+    championScore === undefined ? null : Math.max(0, v.score - championScore);
   return (
     <div
       className="vd-take"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="vd-crowned-t"
+      data-stage={!controls}
+      {...(controls
+        ? {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-labelledby": "vd-crowned-t",
+          }
+        : { "aria-live": "polite" })}
       style={{ "--h": houseColor(v.house) } as CSSProperties}
     >
       {preview ? (
@@ -1843,30 +1908,42 @@ function CrownedTakeover({
         <h2 id="vd-crowned-t" className="vd-take-title">
           {c.newChampion}
         </h2>
+        {!controls ? (
+          <p className="vd-take-winner">
+            <bdi>{v.name}</bdi> <span aria-hidden="true">·</span>{" "}
+            {c.houseOf(c.house[v.house])}
+          </p>
+        ) : null}
         <p className="vd-take-label">
           <bdi>{v.label}</bdi>
         </p>
         <div className="vd-take-score vd-num" dir="ltr">
           <span>
-            <NumberTicker value={v.score} startValue={v.championScore} />
+            <NumberTicker value={v.score} startValue={championScore ?? 0} />
           </span>
-          <span className="vd-delta" dir="ltr">
-            +<NumberTicker value={delta} startValue={0} />
-          </span>
+          {delta !== null ? (
+            <span className="vd-delta" dir="ltr">
+              +<NumberTicker value={delta} startValue={0} />
+            </span>
+          ) : null}
         </div>
-        <HouseTag house={v.house} label={v.name} />
+        {controls ? <HouseTag house={v.house} label={v.name} /> : null}
         <p className="vd-take-joke">{quote(v.joke, locale)}</p>
-        <div className="lg:hidden">
-          <ReactBar c={c} onReact={onReact} />
-        </div>
-        <div className="flex w-full items-center justify-center gap-2">
-          <button type="button" className="vd-btn flex-1" onClick={onBack}>
-            {c.back}
-          </button>
-          <div className="lg:hidden">
-            <ShareButton c={c} label={v.label} score={v.score} crowned />
-          </div>
-        </div>
+        {controls ? (
+          <>
+            <ReactBar c={c} onReact={controls.onReact} />
+            <div className="flex w-full items-center justify-center gap-2">
+              <button
+                type="button"
+                className="vd-btn flex-1"
+                onClick={controls.onBack}
+              >
+                {c.back}
+              </button>
+              <ShareButton c={c} label={v.label} score={v.score} />
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -2069,13 +2146,16 @@ function Intro({
             {c.introTitle}
           </h2>
         </div>
-        <p className="vd-intro-pitch">{c.introPitch}</p>
+        <p className="vd-intro-pitch">{t.introPitch}</p>
         {law ? (
           <p className="vd-mini">
             {t.law}: <b className="vd-intro-law">{law}</b>
           </p>
         ) : null}
-        <Rules c={c} />
+        <details className="vd-intro-rules">
+          <summary>{t.howToPlay}</summary>
+          <Rules c={c} />
+        </details>
         {me ? (
           <NameEditor
             key={me.id}
@@ -2269,20 +2349,27 @@ const CSS = `
 /* court status */
 .vd-phone[data-status]{ height:auto; min-height:100svh; }
 .vd-phone[data-status] .vd-hud{ position:relative; min-height:100svh; padding-block-end:40px; }
-.vd-phone[data-status=paused] .vd-hud{ padding-block-end:calc(env(safe-area-inset-bottom) + 160px); }
 .vd-status{ display:flex; flex-direction:column; justify-content:center; gap:24px; flex:1; padding-block:24px; }
 .vd-status h1{ margin:12px 0 0; font-size:clamp(32px,8vw,48px); font-weight:600; line-height:1.15; text-wrap:balance; }
 [dir=rtl] .vd-status h1{ line-height:1.35; }
 .vd-status p{ margin-block:8px 0; color:var(--dim); }
+.vd-lobby-player{ display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin-block:18px 26px; }
+.vd-lobby-player strong{ color:var(--gold); font-size:18px; }
+.vd-lobby-player > bdi{ font-size:28px; line-height:1.2; max-inline-size:100%; overflow-wrap:anywhere; }
 .vd-status-ranking{ width:min(100%,36rem); }
 .vd-stage-photo:has(.vd-status){ overflow:auto; }
 .vd-stage .vd-status{ min-height:100%; padding:clamp(32px,5vw,80px); }
 .vd-stage .vd-status h1{ font-size:clamp(48px,5vw,80px); }
 .vd-stage .vd-status p, .vd-stage .vd-status .vd-h, .vd-stage .vd-hof-row{ font-size:22px; }
 .vd-stage .vd-status .vd-status-clock{ margin:0; font-size:48px; color:var(--gold); }
-.vd-tower[data-status=lobby] .vd-join{ margin-block:auto; flex-direction:column; align-items:flex-start; border:0; padding:0; }
-.vd-tower[data-status=lobby] .vd-qr{ width:clamp(140px,15vw,220px); height:auto; aspect-ratio:1; }
-.vd-tower[data-status=lobby] .vd-join-hint{ display:block; font-size:18px; }
+.vd-stage[data-status=lobby]{ grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+.vd-stage[data-status=lobby] .vd-stage-photo{ grid-row:2; }
+.vd-stage[data-status=lobby] .vd-tower{ grid-row:1; border-inline-start:0; }
+.vd-stage .vd-status[data-status=lobby]{ align-items:center; text-align:center; padding:24px 32px; }
+.vd-stage .vd-status[data-status=lobby] h1{ font-size:clamp(32px,3vw,48px); }
+.vd-join[data-lobby=true]{ flex-direction:column; gap:12px; border:0; padding:0; }
+.vd-join[data-lobby=true] .vd-qr{ width:42vh; height:42vh; }
+.vd-status .vd-join[data-lobby=true] .vd-join-url{ margin:0; font-size:48px; color:var(--gold); }
 
 /* judge mark */
 .vd-judge{ color:var(--gold); overflow:visible; flex:none; --seam:var(--ink); }
@@ -2313,7 +2400,6 @@ const CSS = `
 .vd-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .vd-void{ position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:20px; padding:32px; text-align:center; background:radial-gradient(70% 50% at 50% 45%, #1d1913, var(--ink)); }
 .vd-void-mark{ width:140px; color:rgba(232,185,74,.16); }
-.vd-void-text{ display:none; margin:0; font-size:22px; color:var(--dim); max-width:24ch; }
 .vd-scrim{ position:absolute; inset:0; background:linear-gradient(to bottom, rgba(13,11,8,.78) 0%, rgba(13,11,8,0) 34%, rgba(13,11,8,0) 44%, rgba(13,11,8,.92) 100%); }
 .vd-hud{ position:absolute; inset:0; display:flex; flex-direction:column; gap:10px;
   padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 190px); }
@@ -2337,6 +2423,7 @@ const CSS = `
 .vd-badge p{ margin:0; font-size:14px; line-height:1.35; color:var(--cream); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 
 .vd-champ{ display:flex; flex-direction:column; gap:10px; }
+.vd-defences{ padding:4px 10px; border-radius:999px; font-size:15px; font-weight:600; color:var(--cream); background:var(--ink-2); }
 .vd-label{ margin:0; font-size:30px; font-weight:600; line-height:1.1; text-wrap:balance; }
 .vd-tag{ align-self:flex-start; white-space:nowrap; display:inline-flex; align-items:center; gap:8px; height:30px; padding:0 12px; border-radius:999px; font-size:14px; background:rgba(13,11,8,.66); color:var(--cream); max-width:100%; }
 .vd-tag i{ width:8px; height:8px; border-radius:50%; background:var(--h); flex:none; }
@@ -2357,7 +2444,7 @@ const CSS = `
 @keyframes vd-drip{ 0%{ transform:translateY(-2px); opacity:1; } 100%{ transform:translateY(4px); opacity:.25; } }
 .vd-beat{ display:flex; flex-direction:column; line-height:1; gap:4px; font-size:15px; color:var(--dim); }
 .vd-beat b{ font-size:44px; font-weight:500; color:var(--gold); }
-.vd-beat-any{ font-size:17px; color:var(--cream); max-width:14ch; line-height:1.3; }
+.vd-beat-any{ font-size:17px; color:var(--cream); max-width:22ch; line-height:1.3; }
 .vd-score[data-big=true] .vd-beat{ font-size:24px; }
 .vd-score[data-big=true] .vd-beat b{ font-size:80px; }
 .vd-score[data-big=true] .vd-beat-any{ font-size:30px; }
@@ -2391,7 +2478,9 @@ const CSS = `
 .vd-shutter:disabled{ opacity:.5; }
 .vd-disc{ width:70px; height:70px; border-radius:50%; background:var(--cream); box-shadow:inset 0 0 0 3px var(--ink); }
 .vd-shutter[data-urgent=true] .vd-disc{ background:var(--gold); }
-.vd-snap-label{ font-size:17px; font-weight:600; color:var(--cream); }
+.vd-snap-label{ font-size:17px; font-weight:600; color:var(--cream); text-align:center; text-wrap:balance; }
+.vd-snap-label > bdi{ color:var(--gold); }
+.vd-snap-target{ white-space:nowrap; }
 .vd-record-meta{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-block:16px 24px; }
 .vd-record-meta .vd-tally{ flex:none; }
 .vd-secs{ font-size:13px; color:var(--dim); }
@@ -2474,7 +2563,9 @@ const CSS = `
 @media (min-width:1024px){ .vd-intro{ place-items:center; } }
 .vd-intro-card{ width:100%; max-width:460px; max-block-size:calc(100dvh - 24px - env(safe-area-inset-bottom)); overflow:auto; display:flex; flex-direction:column; gap:18px; padding:24px; border-radius:20px; background:var(--ink-2); box-shadow:0 24px 60px -20px rgba(0,0,0,.7); animation:vd-rise 420ms var(--ease-out) both; }
 @keyframes vd-rise{ from{ opacity:0; transform:translateY(16px);} to{ opacity:1; transform:none;} }
-.vd-intro-pitch{ margin:14px 0 0; font-size:17px; line-height:1.45; color:var(--cream); }
+.vd-intro-pitch{ margin:0; font-size:17px; line-height:1.45; color:var(--cream); }
+.vd-intro-rules summary{ display:list-item; cursor:pointer; padding-block:10px; color:var(--cream); font-weight:600; }
+.vd-intro-rules .vd-rules{ margin-block:4px 8px; }
 .vd-intro-title{ margin:0; font-size:28px; font-weight:600; line-height:1.15; }
 .vd-intro-law{ color:var(--gold); font-weight:600; }
 .vd-menu .vd-plate{ padding:0; border:0; }
@@ -2487,6 +2578,7 @@ const CSS = `
 
 /* crowned takeover */
 .vd-take{ position:fixed; inset:0; z-index:50; display:grid; place-items:end center; overflow:auto; animation:vd-fade 300ms ease-out both; }
+.vd-take[data-stage=true]{ background:var(--ink); }
 .vd-take-img{ animation:vd-swap 900ms var(--ease-out) both; }
 @keyframes vd-swap{ from{ transform:scale(1.06); filter:blur(8px); } to{ transform:none; filter:none; } }
 @keyframes vd-fade{ from{ opacity:0; } to{ opacity:1; } }
@@ -2495,13 +2587,15 @@ const CSS = `
 .vd-take-title{ margin:0; font-size:44px; font-weight:700; line-height:1; color:var(--gold); letter-spacing:-.02em; }
 [dir=rtl] .vd-take-title{ letter-spacing:0; line-height:1.3; }
 .vd-take-label{ margin:0; font-size:24px; font-weight:500; }
+.vd-take-winner{ margin:0; font-size:clamp(40px,4vw,64px); font-weight:700; line-height:1.15; text-wrap:balance; overflow-wrap:anywhere; }
+.vd-take-winner > span{ color:var(--gold); }
 .vd-take-score{ display:flex; align-items:baseline; gap:12px; font-size:88px; font-weight:500; line-height:1; }
 .vd-delta{ font-size:32px; color:color-mix(in oklab, var(--h) 65%, white); }
 .vd-take-joke{ margin:0; font-size:17px; line-height:1.45; color:var(--dim); max-width:36ch; }
 .vd-take .vd-react{ margin:0; width:100%; max-width:360px; }
 .vd-take .vd-btn{ width:100%; max-width:360px; }
-@media (min-width:1024px){ .vd-take-title{ font-size:112px; } .vd-take-label{ font-size:44px; } .vd-take-score{ font-size:200px; } .vd-delta{ font-size:64px; } .vd-take-joke{ font-size:30px; } .vd-take-in{ padding-bottom:64px; } }
-/* short desktop screens (1440x800, 1280x720): keep the takeover's actions above the fold */
+@media (min-width:1024px){ .vd-take-title{ font-size:112px; } .vd-take-label{ font-size:44px; } .vd-take-score{ font-size:200px; } .vd-delta{ font-size:64px; } .vd-take-joke{ font-size:30px; } .vd-take-in{ max-width:min(1100px,90vw); padding-bottom:64px; } }
+/* Keep the takeover in view on shorter projectors. */
 @media (min-width:1024px) and (max-height:860px){ .vd-take-title{ font-size:80px; } .vd-take-label{ font-size:34px; } .vd-take-score{ font-size:140px; } .vd-delta{ font-size:48px; } .vd-take-joke{ font-size:24px; } .vd-take-in{ padding-bottom:32px; } }
 @media (min-width:1024px) and (max-height:760px){ .vd-take-title{ font-size:64px; } .vd-take-score{ font-size:112px; } }
 
@@ -2525,6 +2619,7 @@ const CSS = `
 .vd-stage{ grid-template-columns:minmax(0,1.75fr) minmax(0,1fr); height:100dvh; }
 .vd-stage-photo{ position:relative; overflow:hidden; isolation:isolate; }
 .vd-stage-hud{ position:relative; height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:40px; padding:40px 64px 64px; z-index:1; }
+.vd-stage-hud:not(:has(.vd-band-bot)){ grid-template-rows:auto minmax(0,1fr); }
 .vd-band-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:40px; min-width:0; }
 .vd-band-mid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:40px; align-items:stretch; min-height:0; }
 .vd-frame{ position:relative; min-height:0; border-radius:24px; overflow:hidden; box-shadow:0 0 0 1px rgba(246,239,224,.1), 0 24px 64px -24px rgba(0,0,0,.8); }
@@ -2550,13 +2645,15 @@ const CSS = `
 .vd-stage-judge p{ margin:0; font-size:26px; line-height:1.35; color:rgba(246,239,224,.88); }
 .vd-stage .vd-tag{ height:40px; font-size:22px; padding:0 16px; }
 .vd-stage-verdict{ display:flex; flex-direction:column; gap:24px; position:relative; }
+.vd-stage-challenger{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0; color:var(--cream); font-size:clamp(40px,2.6vw,52px); font-weight:600; line-height:1.15; overflow-wrap:anywhere; }
+.vd-stage-challenger > bdi{ min-width:0; }
 .vd-stamp{ position:absolute; top:-140px; inset-inline-end:0; margin:0; padding:8px 28px; font-size:96px; font-weight:700; line-height:1; color:var(--cream); background:var(--oxblood); border-radius:10px; transform:rotate(-6deg); animation:vd-stampin 360ms var(--ease-out) both; }
 @keyframes vd-stampin{ from{ opacity:0; transform:scale(1.4) rotate(-6deg); } to{ opacity:1; transform:scale(1) rotate(-6deg); } }
 .vd-floaters{ position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:2; }
 .vd-float{ position:absolute; bottom:-60px; animation:vd-rise-float 2.5s var(--ease-out) forwards; }
 @keyframes vd-rise-float{ 0%{ transform:translateY(0) scale(.8); opacity:0; } 15%{ opacity:1; } 100%{ transform:translateY(-60vh) scale(1.1); opacity:0; } }
 
-.vd-tower{ display:flex; flex-direction:column; gap:28px; padding:32px; background:var(--ink-2); border-inline-start:1px solid var(--line); overflow:hidden; min-height:0; }
+.vd-tower{ display:flex; flex-direction:column; gap:28px; padding:32px; background:var(--ink-2); border-inline-start:1px solid var(--line); overflow-y:auto; min-height:0; }
 .vd-tower .vd-h{ font-size:22px; }
 .vd-sound{ display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 14px; border-radius:999px; background:var(--ink-3); font-size:15px; color:var(--dim); }
 .vd-sound[aria-pressed=true]{ color:var(--ink); background:var(--gold); }
@@ -2590,22 +2687,23 @@ const CSS = `
 .vd-tower .vd-hof-row{ font-size:20px; grid-template-columns:24px 1fr auto auto; }
 .vd-tower .vd-hof-crowns .size-4{ width:20px; height:20px; }
 .vd-join{ display:flex; gap:20px; align-items:center; padding-top:20px; border-top:1px solid var(--line); }
-.vd-qr{ flex:none; width:180px; height:180px; border-radius:10px; background:var(--cream); }
+.vd-qr{ flex:none; width:280px; height:280px; border-radius:10px; background:var(--cream); }
 .vd-join-t{ margin:0; font-size:28px; font-weight:600; }
-.vd-join-url{ margin:4px 0 0; font-size:22px; color:var(--gold); }
+.vd-join-url{ margin:4px 0 0; font-size:20px; color:var(--gold); overflow-wrap:anywhere; }
 .vd-join-hint{ margin:6px 0 10px; font-size:22px; color:var(--dim); line-height:1.3; }
 .vd-tower .vd-vote{ font-size:15px; }
 @media (min-width:1024px){ .vd-void-mark{ width:240px; color:rgba(232,185,74,.07); } }
 /* Side column: the record always keeps room for rows; join block never overlaps it. */
-.vd-tower-feed{ min-height:180px; }
+.vd-tower-feed{ min-height:96px; }
 .vd-join{ flex:none; }
-.vd-join-url{ white-space:nowrap; font-size:20px; }
+@media (max-width:1439px){
+  .vd-join:not([data-lobby=true]){ flex-direction:column; align-items:flex-start; }
+}
 @media (max-height:1000px){
   .vd-tower{ gap:18px; padding:24px 28px; }
   .vd-bench{ padding:12px 16px; }
   .vd-bench b{ font-size:52px; }
   .vd-bench-name, .vd-bench-sub{ font-size:18px; }
-  .vd-qr{ width:120px; height:120px; }
   .vd-join{ gap:16px; padding-top:14px; }
   .vd-join-t{ font-size:22px; }
   .vd-join-url{ font-size:17px; }
