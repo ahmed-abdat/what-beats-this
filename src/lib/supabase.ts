@@ -5,21 +5,75 @@ export const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
 );
 
+export type House = "gold" | "indigo";
+
 export type Throne = {
   law: string;
+  round_no: number;
+  round_ends_at: string;
+  crowned_at: string;
   champion_label: string;
   champion_score: number;
   champion_joke: string | null;
   champion_image_url: string | null;
+  champion_name: string | null;
+  champion_house: House | null;
   defences: number;
+  gold_wins: number;
+  indigo_wins: number;
 };
+
+export type Player = {
+  id: string;
+  name: string;
+  house: House;
+  created_at: string;
+};
+
+export type Round = {
+  id: number;
+  round_no: number;
+  law: string;
+  winner_house: House | null;
+  winner_name: string | null;
+  winner_label: string | null;
+  winner_score: number | null;
+  winner_image_url: string | null;
+  ended_at: string;
+};
+
+export type Challenge = {
+  id: number;
+  player: string;
+  law: string;
+  label: string;
+  score: number;
+  joke: string | null;
+  crowned: boolean;
+  name: string | null;
+  house: House | null;
+  image_url: string | null;
+  created_at: string;
+};
+
+export function effectiveScore(throne: Throne, nowMs: number): number {
+  return Math.max(
+    0,
+    throne.champion_score -
+      Math.floor((nowMs - Date.parse(throne.crowned_at)) / 1000),
+  );
+}
 
 export type Verdict =
   | {
       kind: "verdict";
       law: string;
+      roundNo: number;
       label: string;
       score: number;
+      finalScore: number;
+      name: string;
+      house: House;
       joke: string;
       crowned: boolean;
       championScore: number;

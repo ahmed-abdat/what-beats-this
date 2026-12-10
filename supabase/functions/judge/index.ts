@@ -221,14 +221,22 @@ Deno.serve(async (req) => {
 
   const language = LANGUAGES[locale] ?? LANGUAGES.en;
 
+  const { error: tickError } = await admin.rpc("tick_round");
+  if (tickError) {
+    console.warn("[judge] round tick failed:", tickError.message);
+    return json({ recess: true }, 503);
+  }
+
   const photos = admin.storage.from("photos");
-  const [
-    { data: file, error: fileError },
-    { data: throne },
-  ] = await Promise.all([
-    photos.download(path),
-    admin.from("throne").select("law, champion_score").eq("id", 1).single(),
-  ]);
+  const [{ data: file, error: fileError }, { data: throne }] =
+    await Promise.all([
+      photos.download(path),
+      admin
+        .from("throne")
+        .select("law, round_no, champion_score, crowned_at, champion_player")
+        .eq("id", 1)
+        .single(),
+    ]);
   if (fileError || !file) return json({ error: "photo" }, 400);
 
   // Concurrent requests can both download the photo. Only the one that deletes it may judge it.
@@ -254,16 +262,19 @@ Deno.serve(async (req) => {
     }
   }
 
-  verdict.score = Math.min(verdict.score, throne.champion_score + 25, 100);
-
   if (verdict.kind !== "object") {
     return json({ rejected: verdict.kind, joke: verdict.joke });
   }
 
   // Only a likely winner gets a public copy; the database still has the final word.
   const crowned = admin.storage.from("crowned");
+  const effective = Math.max(
+    0,
+    throne.champion_score -
+      Math.floor((Date.now() - Date.parse(throne.crowned_at)) / 1000),
+  );
   let imageUrl: string | null = null;
-  if (verdict.score > throne.champion_score) {
+  if (throne.champion_player === null || verdict.score >= effective + 3) {
     const { error: uploadError } = await crowned.upload(path, bytes, {
       contentType: mediaType,
     });
@@ -292,13 +303,20 @@ Deno.serve(async (req) => {
     crowned: boolean;
     champion_score: number;
     law_changed: boolean;
+    final_score: number;
+    name: string;
+    house: "gold" | "indigo";
   };
   if (!outcome.crowned && imageUrl) await crowned.remove([path]);
 
   return json({
     law: throne.law,
+    roundNo: throne.round_no,
     label: verdict.label,
     score: verdict.score,
+    finalScore: outcome.final_score,
+    name: outcome.name,
+    house: outcome.house,
     joke: verdict.joke,
     crowned: outcome.crowned,
     championScore: outcome.champion_score,
