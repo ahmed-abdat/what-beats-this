@@ -98,3 +98,107 @@ export function LawPicker({
     </div>
   );
 }
+
+const RECAP = {
+  en: {
+    decreed: "decrees",
+    worst: "Most insulted",
+    close: "Closest call",
+    by: "short by",
+    wins: "wins the round",
+  },
+  fr: {
+    decreed: "décrète",
+    worst: "Le plus moqué",
+    close: "À un cheveu",
+    by: "manqué de",
+    wins: "gagne la manche",
+  },
+  ar: {
+    decreed: "يأمر بقانون",
+    worst: "الأكثر سخرية",
+    close: "كاد يفعلها",
+    by: "ينقصه",
+    wins: "يفوز بالجولة",
+  },
+} as const;
+
+const HOUSE = {
+  en: { gold: "House Gold", indigo: "House Indigo" },
+  fr: { gold: "Maison Or", indigo: "Maison Indigo" },
+  ar: { gold: "بيت الذهب", indigo: "بيت النيل" },
+} as const;
+
+/** First seconds of a new round: who won, the round awards, and the winner's decree, for everyone else. */
+export function RoundRecap({
+  throne,
+  rounds,
+  me,
+  locale,
+  secondsLeft,
+}: {
+  throne: Throne | null;
+  rounds: Round[];
+  me: Player | null;
+  locale: Locale;
+  secondsLeft: number;
+}) {
+  const last = rounds[0];
+  if (!throne || !last || last.round_no !== throne.round_no - 1) return null;
+  if (secondsLeft <= 36 || throne.champion_name) return null;
+  const iAmWinner = !!me && last.winner_player === me.id && !last.decreed_law;
+  if (iAmWinner) return null;
+  const c = RECAP[locale];
+  const hasAwards = last.worst_label || last.close_label;
+  if (!last.winner_house && !last.decreed_law && !hasAwards) return null;
+  return (
+    <div
+      dir={locale === "ar" ? "rtl" : "ltr"}
+      className="pointer-events-none fixed inset-x-3 top-3 z-40 mx-auto max-w-xl rounded-2xl bg-[#16130E]/95 px-5 py-4 text-[#F6EFE0] shadow-2xl backdrop-blur"
+    >
+      {last.winner_house ? (
+        <p
+          className="text-lg font-semibold"
+          style={{
+            color: last.winner_house === "gold" ? "#E8B94A" : "#8F8FF0",
+          }}
+        >
+          {HOUSE[locale][last.winner_house]} {c.wins}
+        </p>
+      ) : null}
+      {last.decreed_law && last.winner_name ? (
+        <p className="mt-1 text-base">
+          <bdi>{last.winner_name}</bdi> {c.decreed}{" "}
+          <b className="text-[#E8B94A]">{lawName(last.decreed_law, locale)}</b>
+        </p>
+      ) : null}
+      {hasAwards ? (
+        <div className="mt-2 grid gap-1 text-sm text-[#F6EFE0]/80">
+          {last.worst_label ? (
+            <p>
+              {c.worst}: <bdi>{last.worst_label}</bdi> · {last.worst_score}
+              {last.worst_name ? (
+                <>
+                  {" "}
+                  · <bdi>{last.worst_name}</bdi>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+          {last.close_label ? (
+            <p>
+              {c.close}: <bdi>{last.close_label}</bdi> · {c.by}{" "}
+              {last.close_margin}
+              {last.close_name ? (
+                <>
+                  {" "}
+                  · <bdi>{last.close_name}</bdi>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

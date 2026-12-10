@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LawPicker } from "@/components/law-picker";
+import { LawPicker, RoundRecap } from "@/components/law-picker";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
   type Challenge,
@@ -116,6 +116,14 @@ function useLiveGame(locale: Locale) {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "rounds" },
         (p) => setRounds((r) => [p.new as Round, ...r].slice(0, 3)),
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "rounds" },
+        (p) =>
+          setRounds((r) =>
+            r.map((x) => (x.id === (p.new as Round).id ? (p.new as Round) : x)),
+          ),
       )
       .subscribe();
     ensureUser()
@@ -249,6 +257,15 @@ export default function Game() {
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <C {...props} />
+      {preview ? null : (
+        <RoundRecap
+          throne={base.throne}
+          rounds={base.rounds}
+          me={base.me}
+          locale={locale}
+          secondsLeft={base.secondsLeft ?? 0}
+        />
+      )}
       {preview ? null : (
         <LawPicker
           throne={base.throne}
