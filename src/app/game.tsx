@@ -1,5 +1,7 @@
 "use client";
 
+import { FunctionRegion } from "@supabase/supabase-js";
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LawPicker, RoundRecap } from "@/components/law-picker";
@@ -57,8 +59,10 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
     .from("photos")
     .upload(path, blob, { contentType: "image/jpeg" });
   if (upErr) return { kind: "recess" };
+  // Run the judge in Paris, next to the database it calls several times per verdict.
   const { data, error } = await supabase.functions.invoke("judge", {
     body: { path, locale },
+    region: FunctionRegion.EuWest3,
   });
   if (error) {
     const status = (error as { context?: Response }).context?.status;
