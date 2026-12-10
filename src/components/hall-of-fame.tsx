@@ -1,7 +1,7 @@
 "use client";
 
 import { Crown } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { Locale } from "@/lib/i18n";
 import { type House, supabase } from "@/lib/supabase";
 
@@ -50,6 +50,9 @@ export function HallOfFame({
   previewRows?: HallOfFameRow[];
   emptyMessage?: string;
 }) {
+  // One channel per instance: the ended screen and the menu both mount a Hall of Fame,
+  // and supabase-js returns the already-subscribed channel for a repeated topic.
+  const subscriptionId = useId();
   const [liveRows, setLiveRows] = useState<HallOfFameRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const fetchRows = useCallback(async () => {
@@ -67,7 +70,7 @@ export function HallOfFame({
     if (previewRows) return;
     fetchRows();
     const ch = supabase
-      .channel("hall")
+      .channel(`hall:${subscriptionId}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "challenges" },
@@ -79,7 +82,7 @@ export function HallOfFame({
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [fetchRows, previewRows]);
+  }, [fetchRows, previewRows, subscriptionId]);
 
   const rows = previewRows ?? liveRows;
   if (!rows) {
