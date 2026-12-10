@@ -57,6 +57,9 @@ export function useRoom() {
         ({ new: row }) => {
           const e = row as Record<string, unknown>;
           if (e.kind !== "verdict" && e.kind !== "rejected") return;
+          if (typeof e.id === "number" && typeof e.joke === "string") {
+            voiceIds.set(e.joke.slice(0, 160), e.id);
+          }
           setLastVerdict({
             kind: e.kind,
             label:
@@ -106,9 +109,26 @@ export function useRoom() {
   };
 }
 
-/** The Judge reads verdicts aloud (stage screen). Deadpan: low pitch, slow. */
+/** Court event ids by joke text, so speak() can fetch the Judge's real voice for that event. */
+const voiceIds = new Map<string, number>();
+let playing: HTMLAudioElement | null = null;
+
+/** The Judge reads verdicts aloud (stage screen): real AI voice, browser voice as fallback. */
 export function speak(text: string, locale: "en" | "fr" | "ar"): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (typeof window === "undefined") return;
+  const id = voiceIds.get(text.slice(0, 160));
+  if (!id) return machineVoice(text, locale);
+  const audio = new Audio(
+    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/voice?id=${id}`,
+  );
+  playing?.pause();
+  playing = audio;
+  audio.play().catch(() => machineVoice(text, locale));
+  audio.onerror = () => machineVoice(text, locale);
+}
+
+function machineVoice(text: string, locale: "en" | "fr" | "ar"): void {
+  if (!text.trim() || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = locale === "ar" ? "ar-SA" : locale === "fr" ? "fr-FR" : "en-GB";
   u.rate = 0.92;
