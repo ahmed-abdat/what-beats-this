@@ -11,3 +11,5 @@
 - 2026-12-10: Private rooms are self-serve: any host who verifies their email by magic link gets a room (code + QR) right away; no owner approval. Why: no waiting on the owner; spend is capped instead.
 - 2026-12-10: Room caps: 150 judged photos, 3 h open, 30 players per room; 1,500 photos/day across all rooms, then judging pauses until the next day. Why: bounds AI spend (~1,250 in + 120 out tokens per photo).
 - 2026-12-10: Host sign-in emails go through Resend custom SMTP on a domain the owner owns (owner pastes the key in Supabase). Why: Supabase's built-in sender only mails team addresses, a few per hour.
+- 2026-12-10: Domain whatbeats.hululsoft.mr (not "court"). Why: owner OK'd the recommendation; short and readable on a QR.
+- 2026-12-10: Player profiles in two steps: first "My court" stats per device (anon id, no sign-up); "Save my profile" by email magic link later. Why: zero-friction join stays; history across phones is optional.
