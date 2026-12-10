@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LawPicker } from "@/components/law-picker";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
   type Challenge,
@@ -248,6 +249,15 @@ export default function Game() {
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <C {...props} />
+      {preview ? null : (
+        <LawPicker
+          throne={base.throne}
+          rounds={base.rounds}
+          me={base.me}
+          locale={locale}
+          secondsLeft={base.secondsLeft ?? 0}
+        />
+      )}
       {process.env.NODE_ENV !== "production" || params.has("proto") ? (
         <PrototypeSwitcher
           variants={Object.entries(VARIANTS).map(([k, v]) => ({

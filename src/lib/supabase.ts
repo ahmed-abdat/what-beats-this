@@ -44,6 +44,8 @@ export type Round = {
   worst_score?: number | null;
   worst_name?: string | null;
   worst_joke?: string | null;
+  winner_player?: string | null;
+  decreed_law?: string | null;
   close_label?: string | null;
   close_name?: string | null;
   close_margin?: number | null;
