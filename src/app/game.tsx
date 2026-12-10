@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LawPicker, RoundRecap } from "@/components/law-picker";
+import { LiveTicker } from "@/components/live-ticker";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
   type Challenge,
@@ -257,6 +258,9 @@ export default function Game() {
         onChange={(e) => onFile(e.target.files?.[0])}
       />
       <C {...props} />
+      {preview ? null : (
+        <LiveTicker myName={base.me?.name ?? null} locale={locale} />
+      )}
       {preview ? null : (
         <RoundRecap
           throne={base.throne}
