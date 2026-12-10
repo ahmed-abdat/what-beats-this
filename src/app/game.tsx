@@ -197,6 +197,17 @@ export default function Game() {
     document.documentElement.dir = rtl ? "rtl" : "ltr";
   }, [locale, rtl]);
 
+  // Court Jesters: any open client nudges the server; it only moves when the round has been quiet.
+  useEffect(() => {
+    const id = setInterval(() => {
+      supabase.rpc("jester_move").then(
+        () => {},
+        () => {},
+      );
+    }, 6000);
+    return () => clearInterval(id);
+  }, []);
+
   const lastFile = useRef<File | null>(null);
   const onFile = useCallback(
     async (file: File | undefined) => {
