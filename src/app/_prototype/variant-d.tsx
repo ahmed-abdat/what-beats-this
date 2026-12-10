@@ -95,6 +95,8 @@ const COPY = {
     noWinner: "Nobody held the throne",
     next: "New law, empty throne",
     introTitle: "The throne is open",
+    introPitch:
+      "A live photo game for the whole room: snap a real object, the AI Judge scores and roasts it, the best one holds the throne",
     rules: [
       "Each round has a law: snap a real object that fits it",
       "The Judge scores it out of 100. The champion's score melts every second.",
@@ -150,6 +152,8 @@ const COPY = {
     noWinner: "Personne n'a tenu le trône",
     next: "Nouvelle loi, trône vide",
     introTitle: "Le trône est à prendre",
+    introPitch:
+      "Un jeu photo en direct pour toute la salle : photographie un vrai objet, le Juge IA le note et le chambre, le meilleur garde le trône",
     rules: [
       "Chaque manche a sa loi : photographie un vrai objet qui la respecte",
       "Le Juge note sur 100, et le score du champion fond à chaque seconde",
@@ -205,6 +209,8 @@ const COPY = {
     noWinner: "ما صمد أحد على العرش",
     next: "قانون جديد، والعرش شاغر",
     introTitle: "العرش لمن يأخذه",
+    introPitch:
+      "لعبة تصوير مباشرة لكل من في القاعة: صوّر غرضًا حقيقيًا، يقيّمه القاضي الذكي ويسخر منه، والأفضل يحتفظ بالعرش",
     rules: [
       "لكل جولة قانون: صوِّر شيئًا حقيقيًا يوافقه",
       "يمنحه القاضي درجة من 100، ونقاط البطل تذوب مع كل ثانية",
@@ -1736,6 +1742,7 @@ function Intro({
             {c.introTitle}
           </h2>
         </div>
+        <p className="vd-intro-pitch">{c.introPitch}</p>
         {law ? (
           <p className="vd-mini">
             {t.law}: <b className="vd-intro-law">{law}</b>
@@ -2046,6 +2053,7 @@ const CSS = `
 @media (min-width:1024px){ .vd-intro{ place-items:center; } }
 .vd-intro-card{ width:100%; max-width:460px; display:flex; flex-direction:column; gap:18px; padding:24px; border-radius:20px; background:var(--ink-2); box-shadow:0 24px 60px -20px rgba(0,0,0,.7); animation:vd-rise 420ms var(--ease-out) both; }
 @keyframes vd-rise{ from{ opacity:0; transform:translateY(16px);} to{ opacity:1; transform:none;} }
+.vd-intro-pitch{ margin:14px 0 0; font-size:17px; line-height:1.45; color:var(--cream); }
 .vd-intro-title{ margin:0; font-size:28px; font-weight:600; line-height:1.15; }
 .vd-intro-law{ color:var(--gold); font-weight:600; }
 
