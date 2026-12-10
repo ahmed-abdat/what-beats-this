@@ -1,16 +1,32 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
 import {
-  detectLocale,
-  LOCALES,
-  type Locale,
-  lawName,
-  strings,
-} from "@/lib/i18n";
-import { supabase, type Throne, type Verdict } from "@/lib/supabase";
+  type Challenge,
+  effectiveScore,
+  type Player,
+  type Round,
+  supabase,
+  type Throne,
+  type Verdict,
+} from "@/lib/supabase";
+import type { Phase, VariantProps } from "./_prototype/contract";
+import { mockProps, PREVIEW_STATES } from "./_prototype/mock";
+import { PrototypeSwitcher } from "./_prototype/switcher";
+import { VariantA } from "./_prototype/variant-a";
+import { VariantB } from "./_prototype/variant-b";
+import { VariantC } from "./_prototype/variant-c";
+import { VariantD } from "./_prototype/variant-d";
 
-type Phase = "idle" | "judging" | "result";
+const VARIANTS = {
+  a: { name: "Portrait hall", C: VariantA },
+  b: { name: "Court in session", C: VariantB },
+  c: { name: "Throne cam", C: VariantC },
+  d: { name: "Court (final)", C: VariantD },
+} as const;
+type VariantKey = keyof typeof VARIANTS;
 
 async function shrink(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -49,75 +65,137 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
   });
   if (error) {
     const status = (error as { context?: Response }).context?.status;
-    if (status === 429) return { kind: "slow" };
-    return { kind: "recess" };
+    return status === 429 ? { kind: "slow" } : { kind: "recess" };
   }
   if (data?.rejected) return { kind: "rejected", joke: data.joke };
   if (data?.recess) return { kind: "recess" };
   return { kind: "verdict", ...data };
 }
 
-function useCountUp(target: number, run: boolean) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!run) return setN(0);
-    let raf = 0;
-    const start = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 1100);
-      setN(Math.round(target * (1 - (1 - p) ** 3)));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, run]);
-  return n;
-}
-
-export default function Game() {
-  const [locale, setLocale] = useState<Locale>("en");
+function useLiveGame(locale: Locale) {
   const [throne, setThrone] = useState<Throne | null>(null);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const t = strings(locale);
-  const rtl = locale === "ar";
-
-  useEffect(() => setLocale(detectLocale()), []);
+  const [me, setMe] = useState<Player | null>(null);
+  const [feed, setFeed] = useState<Challenge[]>([]);
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    document.documentElement.lang = locale;
-    document.documentElement.dir = rtl ? "rtl" : "ltr";
-  }, [locale, rtl]);
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
+    const loadThrone = () =>
+      supabase
+        .from("throne")
+        .select("*")
+        .eq("id", 1)
+        .single()
+        .then(({ data }) => data && setThrone(data as Throne));
+    loadThrone();
     supabase
-      .from("throne")
-      .select(
-        "law, champion_label, champion_score, champion_joke, champion_image_url, defences",
-      )
-      .eq("id", 1)
-      .single()
-      .then(({ data }) => data && setThrone(data as Throne));
+      .from("challenges")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(12)
+      .then(({ data }) => data && setFeed(data as Challenge[]));
+    supabase
+      .from("rounds")
+      .select("*")
+      .order("ended_at", { ascending: false })
+      .limit(3)
+      .then(({ data }) => data && setRounds(data as Round[]));
     const channel = supabase
-      .channel("throne")
+      .channel("court")
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "throne" },
-        (payload) => setThrone(payload.new as Throne),
+        (p) => setThrone(p.new as Throne),
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "challenges" },
+        (p) => setFeed((f) => [p.new as Challenge, ...f].slice(0, 12)),
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "rounds" },
+        (p) => setRounds((r) => [p.new as Round, ...r].slice(0, 3)),
       )
       .subscribe();
-    ensureUser().catch(() => {});
+    ensureUser()
+      .then(() => supabase.rpc("join_court"))
+      .then((res) => {
+        const row = Array.isArray(res?.data) ? res.data[0] : res?.data;
+        if (row) setMe(row as Player);
+      })
+      .catch(() => {});
     return () => {
       supabase.removeChannel(channel);
     };
   }, []);
 
+  const endsAt = throne?.round_ends_at
+    ? Date.parse(throne.round_ends_at)
+    : null;
+  const secondsLeft = endsAt
+    ? Math.max(0, Math.ceil((endsAt - now) / 1000))
+    : null;
+  const buzzer = endsAt !== null && now >= endsAt && now - endsAt < 4000;
+
+  // Whoever sees the clock hit zero nudges the server; tick_round is idempotent.
+  const ticked = useRef<number | null>(null);
+  useEffect(() => {
+    if (endsAt && now >= endsAt && ticked.current !== endsAt) {
+      ticked.current = endsAt;
+      supabase.rpc("tick_round").then(() => {});
+    }
+  }, [endsAt, now]);
+
+  const effective = throne?.crowned_at
+    ? effectiveScore(throne, now)
+    : (throne?.champion_score ?? 0);
+  return {
+    throne,
+    me,
+    feed,
+    rounds,
+    secondsLeft,
+    buzzer,
+    effective,
+    law: throne ? lawName(throne.law, locale) : "",
+  };
+}
+
+export default function Game() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const variant = (params.get("variant") ?? "d") as VariantKey;
+  const preview = params.get("state");
+  const [locale, setLocale] = useState<Locale>("en");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [intro, setIntro] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const live = useLiveGame(locale);
+  const rtl = locale === "ar";
+
+  useEffect(() => {
+    setLocale(detectLocale());
+    try {
+      setIntro(!localStorage.getItem("wbt-intro"));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = rtl ? "rtl" : "ltr";
+  }, [locale, rtl]);
+
   const onFile = useCallback(
     async (file: File | undefined) => {
       if (!file) return;
-      setPreview(URL.createObjectURL(file));
+      setPhoto(URL.createObjectURL(file));
       setPhase("judging");
       setVerdict(null);
       const v = await judge(file, locale).catch(
@@ -133,189 +211,68 @@ export default function Game() {
     [locale],
   );
 
-  const score = useCountUp(
-    verdict?.kind === "verdict" ? verdict.score : 0,
-    phase === "result",
-  );
-  const reset = () => {
+  const reset = useCallback(() => {
     setPhase("idle");
     setVerdict(null);
-    setPreview(null);
+    setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
+  }, []);
+
+  const base: VariantProps = {
+    locale,
+    setLocale,
+    t: strings(locale),
+    rtl,
+    ...live,
+    phase,
+    verdict,
+    preview: photo,
+    intro,
+    dismissIntro: () => {
+      setIntro(false);
+      try {
+        localStorage.setItem("wbt-intro", "1");
+      } catch {}
+    },
+    snap: () => {
+      if (phase === "result") reset();
+      inputRef.current?.click();
+    },
+    reset,
   };
+  const props = preview ? mockProps(base, preview) : base;
+  const { C } = VARIANTS[variant] ?? VARIANTS.d;
 
   return (
-    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-ink text-cream">
-      {/* Champion photo, full bleed */}
-      <div className="absolute inset-0">
-        {throne?.champion_image_url ? (
-          // biome-ignore lint/performance/noImgElement: remote public bucket, dynamic
-          <img
-            key={throne.champion_image_url}
-            src={throne.champion_image_url}
-            alt={throne.champion_label}
-            className="h-full w-full animate-[reveal_700ms_ease-out] object-cover opacity-70"
-          />
-        ) : (
-          <div className="h-full w-full bg-[radial-gradient(circle_at_50%_35%,#3a2a10,transparent_65%)]" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-b from-ink/80 via-ink/10 to-ink" />
-      </div>
-
-      {/* Top bar */}
-      <header className="relative z-10 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <h1 className="font-display text-lg tracking-wide text-gold">
-          {t.title}
-        </h1>
-        <div className="flex gap-1 rounded-full bg-black/40 p-1 text-xs backdrop-blur">
-          {LOCALES.map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => setLocale(l)}
-              className={`rounded-full px-2.5 py-1 uppercase ${l === locale ? "bg-gold text-ink" : "text-cream/70"}`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {/* Law */}
-      <section className="relative z-10 mt-6 px-4 text-center">
-        <p className="text-xs uppercase tracking-[0.3em] text-cream/60">
-          {t.law}
-        </p>
-        <p className="mt-1 font-display text-5xl leading-none text-gold drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
-          {throne ? lawName(throne.law, locale) : "…"}
-          <span className="ms-2 align-middle text-xl text-cream/80">
-            {t.wins}
-          </span>
-        </p>
-      </section>
-
-      <div className="flex-1" />
-
-      {/* Champion card */}
-      {phase === "idle" && throne && (
-        <section className="relative z-10 px-4 pb-4">
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-cream/60">
-                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" />
-                {t.champion} · {t.live}
-              </p>
-              <p className="truncate font-display text-3xl">
-                {throne.champion_image_url ? throne.champion_label : t.empty}
-              </p>
-              {throne.champion_joke && (
-                <p className="mt-1 line-clamp-2 text-sm italic text-cream/75">
-                  “{throne.champion_joke}”
-                </p>
-              )}
-            </div>
-            <div className="shrink-0 text-end">
-              <p className="font-display text-6xl leading-none text-gold tabular-nums">
-                {throne.champion_score}
-              </p>
-              <p className="mt-1 text-xs text-cream/60">
-                {throne.defences}/5 {t.defences}
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Judging */}
-      {phase === "judging" && (
-        <section className="relative z-10 flex flex-col items-center gap-4 px-4 pb-10">
-          {preview && (
-            // biome-ignore lint/performance/noImgElement: local blob preview
-            <img
-              src={preview}
-              alt=""
-              className="h-48 w-48 animate-pulse rounded-3xl border-2 border-gold object-cover shadow-2xl"
-            />
-          )}
-          <p className="font-display text-xl text-gold">{t.judging}</p>
-        </section>
-      )}
-
-      {/* Result */}
-      {phase === "result" && verdict && (
-        <section className="relative z-10 flex flex-col items-center gap-3 px-4 pb-6 text-center">
-          {preview && (
-            // biome-ignore lint/performance/noImgElement: local blob preview
-            <img
-              src={preview}
-              alt=""
-              className={`h-40 w-40 rounded-3xl border-2 object-cover shadow-2xl ${
-                verdict.kind === "verdict" && verdict.crowned
-                  ? "border-gold"
-                  : "border-cream/30"
-              }`}
-            />
-          )}
-          {verdict.kind === "verdict" && (
-            <>
-              <p className="text-sm text-cream/70">{verdict.label}</p>
-              <p
-                className={`font-display text-8xl leading-none tabular-nums ${verdict.crowned ? "text-gold" : "text-cream"}`}
-              >
-                {score}
-              </p>
-              <p
-                className={`font-display text-2xl ${verdict.crowned ? "animate-[stamp_400ms_ease-out_1.1s_both] text-gold" : "text-cream/70"}`}
-              >
-                {verdict.crowned
-                  ? `👑 ${t.crowned}`
-                  : `${t.notEnough} · ${verdict.championScore} ${t.vs}`}
-              </p>
-              <p className="max-w-sm text-base italic text-cream/85">
-                “{verdict.joke}”
-              </p>
-            </>
-          )}
-          {verdict.kind === "rejected" && (
-            <>
-              <p className="font-display text-4xl text-red-400">{t.rejected}</p>
-              <p className="max-w-sm text-base italic text-cream/85">
-                “{verdict.joke}”
-              </p>
-            </>
-          )}
-          {verdict.kind === "recess" && (
-            <p className="font-display text-xl">{t.recess}</p>
-          )}
-          {verdict.kind === "slow" && (
-            <p className="font-display text-xl">{t.slow}</p>
-          )}
-        </section>
-      )}
-
-      {/* Camera button */}
-      <footer className="relative z-10 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => onFile(e.target.files?.[0])}
-        />
-        <button
-          type="button"
-          disabled={phase === "judging"}
-          onClick={() => {
-            if (phase === "result") reset();
-            inputRef.current?.click();
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+      <C {...props} />
+      {process.env.NODE_ENV !== "production" || params.has("proto") ? (
+        <PrototypeSwitcher
+          variants={Object.entries(VARIANTS).map(([k, v]) => ({
+            key: k,
+            name: v.name,
+          }))}
+          current={variant}
+          states={PREVIEW_STATES}
+          state={preview}
+          onChange={(next) => {
+            const q = new URLSearchParams(params.toString());
+            for (const [k, v] of Object.entries(next)) {
+              if (v === null) q.delete(k);
+              else q.set(k, v);
+            }
+            router.replace(`?${q.toString()}`, { scroll: false });
           }}
-          className="flex h-16 w-full items-center justify-center gap-3 rounded-full bg-gold font-display text-2xl text-ink shadow-[0_8px_30px_rgba(232,185,74,0.35)] transition active:scale-[0.97] disabled:opacity-50"
-        >
-          <span aria-hidden>📸</span>
-          {phase === "result" ? t.again : t.beatIt}
-        </button>
-      </footer>
-    </main>
+        />
+      ) : null}
+    </>
   );
 }

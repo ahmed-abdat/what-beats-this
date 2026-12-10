@@ -1,0 +1,39 @@
+// PROTOTYPE: shared contract for the ?variant= UI prototypes on "/". Throw away the losers.
+import type { Locale, Strings } from "@/lib/i18n";
+import type { Challenge, Player, Round, Throne, Verdict } from "@/lib/supabase";
+
+export type Phase = "idle" | "judging" | "result";
+
+export type VariantProps = {
+  locale: Locale;
+  setLocale: (l: Locale) => void;
+  t: Strings;
+  rtl: boolean;
+  /** Live throne row (null while loading: render a designed loading state, never a bare "…"). */
+  throne: Throne | null;
+  /** Translated law word, e.g. "SOFTER" / "الأنعم". */
+  law: string;
+  /** Champion score after melting (1 pt/s), live, recomputed every second. */
+  effective: number;
+  /** Seconds left in the 45 s round, or null when unknown. */
+  secondsLeft: number | null;
+  /** True for ~4 s after the round ends (buzzer moment). */
+  buzzer: boolean;
+  /** This player (nickname + house), null until joined. */
+  me: Player | null;
+  phase: Phase;
+  verdict: Verdict | null;
+  /** Object URL of the photo being judged / just judged. */
+  preview: string | null;
+  /** Latest verdicts from everyone, newest first (max 12). */
+  feed: Challenge[];
+  /** Last finished rounds, newest first (max 3). */
+  rounds: Round[];
+  /** First visit: show the intro (rules + your house/nickname reveal). */
+  intro: boolean;
+  dismissIntro: () => void;
+  /** Opens the camera (file input with capture). */
+  snap: () => void;
+  /** Back to idle after a verdict. */
+  reset: () => void;
+};
