@@ -67,4 +67,4 @@ pnpm dev   # http://localhost:3000
 
 Supabase Builder Day, Nouakchott, 10 Dec 2026. Fresh build in this repo that day (Supabase eu-west-3 Paris, Vercel cdg1). Design decisions are in `DECISIONS.md`.
 
-Entry and votes: https://supabase.com/builderday/city/nouakchott/p/new-iqhh2lgh
+Entry and votes: https://supabase.com/builderday/city/nouakchott/p/what-beats-this

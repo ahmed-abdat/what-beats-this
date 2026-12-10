@@ -57,7 +57,7 @@ const GOLD = "#E8B94A";
 const INDIGO = "#5B5BD6";
 const OXBLOOD = "#6B1424";
 const ROUND_S = 45;
-const VOTE_URL = "https://supabase.com/builderday/city/nouakchott/p/new-iqhh2lgh";
+const VOTE_URL = "https://supabase.com/builderday/city/nouakchott/p/what-beats-this";
 const houseColor = (h: House | null | undefined) =>
   h === "indigo" ? INDIGO : GOLD;
 
