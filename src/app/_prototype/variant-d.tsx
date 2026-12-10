@@ -1185,33 +1185,36 @@ function Tower(
     setSound: (b: boolean) => void;
   },
 ) {
-  const { throne, feed, c, locale, sound, setSound } = props;
+  const { throne, feed, c, locale, setLocale, sound, setSound } = props;
   const [host, setHost] = useState("");
   useEffect(() => setHost(window.location.host), []);
   return (
     <aside className="vd-tower">
       <header className="flex items-center justify-between gap-3">
         <Logo locale={locale} className="vd-logo vd-logo-xl" />
-        <button
-          type="button"
-          className="vd-sound"
-          aria-pressed={sound}
-          onClick={() => {
-            const on = !sound;
-            setSound(on);
-            if (on) {
-              sfx.tick();
-              speak(" ", locale);
-            }
-          }}
-        >
-          {sound ? (
-            <Volume2 className="size-5" aria-hidden />
-          ) : (
-            <VolumeX className="size-5" aria-hidden />
-          )}
-          {sound ? c.sound : c.soundOff}
-        </button>
+        <div className="flex items-center gap-2">
+          <LocaleMenu locale={locale} setLocale={setLocale} />
+          <button
+            type="button"
+            className="vd-sound"
+            aria-pressed={sound}
+            onClick={() => {
+              const on = !sound;
+              setSound(on);
+              if (on) {
+                sfx.tick();
+                speak(" ", locale);
+              }
+            }}
+          >
+            {sound ? (
+              <Volume2 className="size-5" aria-hidden />
+            ) : (
+              <VolumeX className="size-5" aria-hidden />
+            )}
+            {sound ? c.sound : c.soundOff}
+          </button>
+        </div>
       </header>
 
       <section className="vd-benches">
