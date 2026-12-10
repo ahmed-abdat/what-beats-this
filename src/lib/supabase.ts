@@ -8,6 +8,10 @@ export const supabase = createClient(
 export type House = "gold" | "indigo";
 
 export type Throne = {
+  title?: string | null;
+  expires_at?: string | null;
+  photo_cap?: number | null;
+  photos_used?: number;
   // Older clients and preview fixtures may omit the host controls.
   status?: "lobby" | "live" | "paused" | "ended";
   /** Bumped when a host hides an entry: refetch the feed. */
@@ -105,6 +109,9 @@ export type Verdict =
     }
   | { kind: "rejected"; joke: string }
   | { kind: "closed" }
+  | { kind: "roomFull" }
+  | { kind: "dailyLimit"; retryAt: number }
+  | { kind: "wrongRoom"; href: string | null }
   | { kind: "banned" }
   | { kind: "recess" }
   | { kind: "slow" };

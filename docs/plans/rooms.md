@@ -4,7 +4,8 @@ Owner decisions (DECISIONS.md, 2026-12-10): self-serve rooms after an email magi
 
 ## Shape
 
-- **The throne row becomes the room.** `throne.id` stays the key; row 1 is the public court at `/` (unchanged behaviour, no caps except the global daily one). New columns on `throne`: `code text unique` (6 chars, no look-alikes: `ABCDEFGHJKMNPQRSTUVWXYZ23456789`), `owner uuid` (auth user, null for room 1), `created_at`, `expires_at` (created + 3 h, null for room 1), `photo_cap int` (150, null = none), `photos_used int default 0`, `player_cap int` (30, null = none), `title text` (host-chosen, 2–40 chars).
+- **The throne row becomes the room.** `throne.id` stays the key. Row 1 is the public court at `/`. New columns on `throne` are `created_at`, `expires_at` (created + 3 h, null for room 1), `photo_cap int` (150, null = none), `photos_used int default 0`, `player_cap int` (30, null = none), and `title text` (host-chosen, 2–40 chars).
+- **Room secrets live in `room_secrets`.** Each private room has a unique six-character code drawn from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` and an owner linked to the auth user. The public court has no secret row.
 - **Child rows carry the room.** `room_id bigint not null default 1 references throne(id)` on `challenges`, `rounds`, `court_events`, `judge_attempts`; index `(room_id, created_at desc)`. Existing rows stay in room 1.
 - **A player is in one room at a time.** `players.room_id` (default 1). Joining another room moves the player: new house, name kept (re-suffixed if taken in that room). Name uniqueness and house balance are per room. Simpler than a (room, player) key and enough for a party game.
 - **Daily cap.** `public.daily_photos (day date primary key, photos int)`, service-role only.
@@ -15,14 +16,14 @@ Owner decisions (DECISIONS.md, 2026-12-10): self-serve rooms after an email magi
 - `claim_judge_attempt(p_player, p_room)` is the spend gate, called before any AI call: room must be live and not expired; player must be in the room and not banned; `photos_used < photo_cap`; today's `daily_photos < 1500`. It increments both counters in the same transaction (a failed judge call still counts: the AI was paid). Errors: `room full`, `room expired`, `daily limit`, existing `court closed`/`banned`.
 - `advance_round` / `tick_round(p_room)`: an expired room moves to `ended` on the next tick.
 - `jester_move(p_room)`: only where `jesters_enabled`.
-- `create_room(p_title)`: caller must be non-anonymous with an `otp`/`magiclink` amr (same check as PR #4) and must not own a room that is still open; inserts the throne row with a fresh code, status `lobby`. Returns id + code.
+- `create_room(p_title)` requires a non-anonymous caller with an `otp` or `magiclink` AMR (same check as PR #4) and no open room. It creates a `lobby` throne row and its secret, then returns the id and code.
 - `join_room(p_code)`: anonymous players; refuses when expired, ended or at `player_cap`. Returns the player row and room id.
 - Host RPCs (`host_*`) take `p_room` and authorise with `is_room_host(p_room)`: owner of that room, or a global host (`is_host()`, i.e. the owner of the project, who can moderate every room).
 - `hall_of_fame` view gains `room_id`; clients filter on it.
 
 ## RLS and realtime
 
-- Read policies stay "anyone reads" (room data is not secret; a code is a convenience, not a password), plus the existing hidden-row rules. Writes stay RPC-only.
+- Room state stays publicly readable under the existing hidden-row rules. A code is the room's join secret. The creation RPC returns the new code to its owner. After creation, codes are accessible only through `resolve_room` (maps a supplied code to an open room ID), `my_rooms` (lists codes for the caller's open rooms, or all open rooms for a global host), and `room_code` (returns a code to a current member or host). Client writes stay RPC-only.
 - Clients subscribe with filters: `throne` `id=eq.<room>`, child tables `room_id=eq.<room>`. The `room` broadcast channel becomes `room:<id>`.
 
 ## Edge functions
@@ -61,7 +62,7 @@ Paid tiers, per-room custom laws, room chat, persisting rooms past expiry (they 
 3. **No overloads.** Every function whose arguments change is `drop function … (old signature)` then `create`; grants re-applied; check `pg_proc` has one row per name afterwards. Clients and the judge deploy in the same rollout step as the migration (compat: `p_room default 1` on the new signature only).
 4. **Full inventory.** Every function, trigger, view and client query that touches throne/challenges/rounds/court_events/players/judge_attempts is listed in the migration header and room-scoped (incl. `challenges_drop_late_round`, `rounds_set_winner`, `hall_of_fame`, jester paths, late-verdict logic).
 5. **Judge never moves a player.** Replace `join_court()` in the judge with a read-only membership lookup (`players.room_id = p_room`, else 403 `{ wrongRoom: true }`).
-6. **Joins serialised.** `join_room` locks the room row while checking `player_cap` and assigning house/name; partial unique index `throne (owner) where status <> 'ended'` enforces one open room per owner.
+6. **Joins serialised.** `join_room` locks the room row while checking `player_cap` and assigning a house and name. A partial unique index on `room_secrets (owner) where is_open` enforces one open room per owner, including when a host reopens an ended room.
 7. **One room per player, said plainly.** Joining room B moves the player; an open tab still on room A gets `wrongRoom` from the judge and shows "You joined another room" with a button to go there. Documented, not silent.
 8. **Host RPCs room-scoped.** Every `host_*` checks `is_room_host(p_room)` and constrains its target rows with `room_id = p_room` (kick/rename/hide only inside that room).
 9. **Every read filtered.** All initial SELECTs and realtime subscriptions in game.tsx, room.ts, live-ticker, hall-of-fame, law-picker, host console filter by room; broadcast channel `room:<id>`.

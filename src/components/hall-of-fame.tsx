@@ -37,6 +37,7 @@ const houseColor = (h: House | null) =>
 
 export function HallOfFame({
   locale,
+  roomId = 1,
   limit = 5,
   meName,
   className,
@@ -44,14 +45,13 @@ export function HallOfFame({
   emptyMessage,
 }: {
   locale: Locale;
+  roomId?: number;
   limit?: number;
   meName?: string | null;
   className?: string;
   previewRows?: HallOfFameRow[];
   emptyMessage?: string;
 }) {
-  // One channel per instance: the ended screen and the menu both mount a Hall of Fame,
-  // and supabase-js returns the already-subscribed channel for a repeated topic.
   const subscriptionId = useId();
   const [liveRows, setLiveRows] = useState<HallOfFameRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -59,21 +59,27 @@ export function HallOfFame({
     const { data, error } = await supabase
       .from("hall_of_fame")
       .select("name,house,crowns,best_score,best_label,tries")
+      .eq("room_id", roomId)
       .order("crowns", { ascending: false })
       .order("best_score", { ascending: false })
       .limit(50);
     if (data) setLiveRows(data as HallOfFameRow[]);
     setFailed(!!error && !data);
-  }, []);
+  }, [roomId]);
 
   useEffect(() => {
     if (previewRows) return;
     fetchRows();
     const ch = supabase
-      .channel(`hall:${subscriptionId}`)
+      .channel(`hall:${roomId}:${subscriptionId}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "challenges" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "challenges",
+          filter: `room_id=eq.${roomId}`,
+        },
         () => {
           fetchRows();
         },
@@ -82,7 +88,7 @@ export function HallOfFame({
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [fetchRows, previewRows, subscriptionId]);
+  }, [fetchRows, previewRows, roomId, subscriptionId]);
 
   const rows = previewRows ?? liveRows;
   if (!rows) {

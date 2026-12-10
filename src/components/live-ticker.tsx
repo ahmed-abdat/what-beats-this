@@ -31,9 +31,11 @@ const HOUSE_COLOR: Record<House, string> = {
 /** Phones see the room's verdicts. The stage announces newly named players. */
 export function LiveTicker({
   myName,
+  roomId = 1,
   locale,
   stage = false,
 }: {
+  roomId?: number;
   myName: string | null;
   locale: Locale;
   stage?: boolean;
@@ -46,10 +48,15 @@ export function LiveTicker({
 
   useEffect(() => {
     const ch = supabase
-      .channel(stage ? "stage-ticker" : "ticker")
+      .channel(`${stage ? "stage-ticker" : "ticker"}:${roomId}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "court_events" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "court_events",
+          filter: `room_id=eq.${roomId}`,
+        },
         ({ new: row }) => {
           const e = row as Event;
           if (stage) {
@@ -68,7 +75,7 @@ export function LiveTicker({
       supabase.removeChannel(ch);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [stage]);
+  }, [stage, roomId]);
 
   const c = COPY[locale];
   const t = strings(locale);

@@ -6,7 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LawPicker, RoundRecap } from "@/components/law-picker";
 import { Button } from "@/components/ui/button";
+import { UnknownRoom } from "@/components/unknown-room";
 import { detectLocale, type Locale, lawName, strings } from "@/lib/i18n";
+import { roomPath } from "@/lib/room-code";
 import {
   type Challenge,
   effectiveScore,
@@ -16,7 +18,7 @@ import {
   type Throne,
   type Verdict,
 } from "@/lib/supabase";
-import type { Phase, VariantProps } from "./_prototype/contract";
+import type { Phase, RoomIssue, VariantProps } from "./_prototype/contract";
 import { mockProps, PREVIEW_STATES } from "./_prototype/mock";
 import { PrototypeSwitcher } from "./_prototype/switcher";
 import { VariantD } from "./_prototype/variant-d";
@@ -50,7 +52,11 @@ async function ensureUser(): Promise<string> {
   return signIn.user.id;
 }
 
-async function judge(file: File, locale: Locale): Promise<Verdict> {
+async function judge(
+  file: File,
+  locale: Locale,
+  roomId: number,
+): Promise<Verdict> {
   const uid = await ensureUser();
   const blob = await shrink(file);
   const path = `${uid}/${crypto.randomUUID()}.jpg`;
@@ -60,24 +66,64 @@ async function judge(file: File, locale: Locale): Promise<Verdict> {
   if (upErr) return { kind: "recess" };
   // Run the judge in Paris, next to the database it calls several times per verdict.
   const { data, error } = await supabase.functions.invoke("judge", {
-    body: { path, locale },
+    body: { path, locale, room: roomId },
     region: FunctionRegion.EuWest3,
   });
   if (error) {
-    const status = (error as { context?: Response }).context?.status;
-    if (status === 409) return { kind: "closed" };
-    if (status === 403) return { kind: "banned" };
-    return status === 429 ? { kind: "slow" } : { kind: "recess" };
+    const response = (error as { context?: Response }).context;
+    if (response?.status === 409) return { kind: "closed" };
+    if (response?.status === 403 || response?.status === 429) {
+      const body = await response.json().catch(() => null);
+      if (body?.wrongRoom) {
+        // The server only signals a mismatch. Look up this player's current room.
+        const { data: player } = await supabase
+          .from("players")
+          .select("room_id")
+          .eq("id", uid)
+          .maybeSingle();
+        const destination = player?.room_id;
+        if (destination === 1) return { kind: "wrongRoom", href: "/" };
+        const { data: code } = destination
+          ? await supabase.rpc("room_code", { p_room: destination })
+          : { data: null };
+        return {
+          kind: "wrongRoom",
+          href: code ? roomPath(code) : null,
+        };
+      }
+      if (body?.banned) return { kind: "banned" };
+      if (body?.roomFull) return { kind: "roomFull" };
+      if (body?.dailyLimit) {
+        const tomorrow = new Date();
+        tomorrow.setUTCHours(24, 0, 0, 0);
+        return { kind: "dailyLimit", retryAt: tomorrow.getTime() };
+      }
+      if (response.status === 429) return { kind: "slow" };
+    }
+    return { kind: "recess" };
   }
   if (data?.rejected) return { kind: "rejected", joke: data.joke };
   if (data?.recess) return { kind: "recess" };
   return { kind: "verdict", ...data };
 }
 
-function useLiveGame(locale: Locale, enabled: boolean) {
+function useLiveGame(
+  locale: Locale,
+  enabled: boolean,
+  roomId = 1,
+  roomCode: string | null = null,
+) {
   const [throne, setThrone] = useState<Throne | null>(null);
   const [me, setMe] = useState<Player | null>(null);
-  const [joinFailed, setJoinFailed] = useState(false);
+  const [joinError, setJoinError] = useState<
+    | "failed"
+    | "playerCap"
+    | "unknownCode"
+    | "banned"
+    | "expired"
+    | "closed"
+    | null
+  >(null);
   const [feed, setFeed] = useState<Challenge[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -96,7 +142,7 @@ function useLiveGame(locale: Locale, enabled: boolean) {
     supabase
       .from("throne")
       .select("*")
-      .eq("id", 1)
+      .eq("id", roomId)
       .single()
       .then(({ data }) => {
         if (data && !disposed && !receivedThroneUpdate) {
@@ -108,6 +154,7 @@ function useLiveGame(locale: Locale, enabled: boolean) {
       supabase
         .from("challenges")
         .select("*")
+        .eq("room_id", roomId)
         .eq("hidden", false)
         .order("created_at", { ascending: false })
         .limit(12)
@@ -116,14 +163,20 @@ function useLiveGame(locale: Locale, enabled: boolean) {
     supabase
       .from("rounds")
       .select("*")
+      .eq("room_id", roomId)
       .order("ended_at", { ascending: false })
       .limit(3)
-      .then(({ data }) => data && setRounds(data as Round[]));
+      .then(({ data }) => data && !disposed && setRounds(data as Round[]));
     const channel = supabase
-      .channel("court")
+      .channel(`court:${roomId}`)
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "throne" },
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "throne",
+          filter: `id=eq.${roomId}`,
+        },
         (p) => {
           receivedThroneUpdate = true;
           const next = p.new as Throne;
@@ -134,12 +187,22 @@ function useLiveGame(locale: Locale, enabled: boolean) {
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "challenges" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "challenges",
+          filter: `room_id=eq.${roomId}`,
+        },
         (p) => setFeed((f) => [p.new as Challenge, ...f].slice(0, 12)),
       )
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "challenges" },
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "challenges",
+          filter: `room_id=eq.${roomId}`,
+        },
         (p) => {
           const c = p.new as Challenge;
           setFeed((f) =>
@@ -151,12 +214,22 @@ function useLiveGame(locale: Locale, enabled: boolean) {
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "rounds" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "rounds",
+          filter: `room_id=eq.${roomId}`,
+        },
         (p) => setRounds((r) => [p.new as Round, ...r].slice(0, 3)),
       )
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "rounds" },
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "rounds",
+          filter: `room_id=eq.${roomId}`,
+        },
         (p) =>
           setRounds((r) =>
             r.map((x) => (x.id === (p.new as Round).id ? (p.new as Round) : x)),
@@ -167,35 +240,69 @@ function useLiveGame(locale: Locale, enabled: boolean) {
       disposed = true;
       supabase.removeChannel(channel);
     };
-  }, [enabled]);
+  }, [enabled, roomId]);
 
   useEffect(() => {
-    if (!enabled || joinFailed) return;
+    if (!enabled || joinError) return;
     let disposed = false;
     ensureUser()
-      .then(() => supabase.rpc("join_court"))
-      .then(({ data, error }) => {
-        if (disposed) return;
+      .then(() => {
+        if (disposed) return null;
+        return roomCode
+          ? supabase.rpc("join_room", { p_code: roomCode })
+          : supabase.rpc("join_court");
+      })
+      .then((result) => {
+        if (disposed || !result) return;
+        const { data, error } = result;
         const row = Array.isArray(data) ? data[0] : data;
-        if (error || !row) setJoinFailed(true);
-        else setMe(row as Player);
+        switch (error?.message) {
+          case "player cap reached":
+            setJoinError("playerCap");
+            break;
+          case "unknown room":
+            setJoinError("unknownCode");
+            break;
+          case "room expired":
+            setJoinError("expired");
+            break;
+          case "court closed":
+            setJoinError("closed");
+            break;
+          case "banned":
+            setJoinError("banned");
+            break;
+          default:
+            if (error || !row) setJoinError("failed");
+            else if (row.banned) setJoinError("banned");
+            else setMe(row as Player);
+        }
       })
       .catch(() => {
-        if (!disposed) setJoinFailed(true);
+        if (!disposed) setJoinError("failed");
       });
     return () => {
       disposed = true;
     };
-  }, [enabled, joinFailed]);
+  }, [enabled, joinError, roomCode]);
 
   async function saveName(name: string) {
-    const { data, error } = await supabase.rpc("set_my_name", { p_name: name });
+    const { data, error } = await supabase.rpc("set_my_name", {
+      p_name: name,
+      p_room: roomId,
+    });
     const row = Array.isArray(data) ? data[0] : data;
     if (error || !row) throw new Error(error?.message ?? "Missing player");
     setMe(row as Player);
   }
 
-  const status = throne?.status ?? "live";
+  const expiresAt = throne?.expires_at ? Date.parse(throne.expires_at) : null;
+  const roomExpired =
+    joinError === "expired" || (expiresAt !== null && now >= expiresAt);
+  const status =
+    roomExpired || (joinError === "closed" && !throne)
+      ? "ended"
+      : (throne?.status ?? "live");
   const active = !!throne && status === "live";
   const endsAt = throne?.round_ends_at
     ? Date.parse(throne.round_ends_at)
@@ -212,19 +319,24 @@ function useLiveGame(locale: Locale, enabled: boolean) {
     active && endsAt !== null && now >= endsAt && now - endsAt < 4000;
 
   // Whoever sees the clock hit zero nudges the server; tick_round is idempotent.
+  const deadline =
+    roomExpired && throne?.status !== "ended"
+      ? expiresAt
+      : active
+        ? endsAt
+        : null;
   const ticked = useRef<number | null>(null);
   useEffect(() => {
     if (
       enabled &&
-      active &&
-      endsAt &&
-      now >= endsAt &&
-      ticked.current !== endsAt
+      deadline !== null &&
+      now >= deadline &&
+      ticked.current !== deadline
     ) {
-      ticked.current = endsAt;
-      supabase.rpc("tick_round").then(() => {});
+      ticked.current = deadline;
+      void supabase.rpc("tick_round", { p_room: roomId }).then(() => {});
     }
-  }, [enabled, active, endsAt, now]);
+  }, [enabled, deadline, now, roomId]);
 
   const scoreTime =
     status === "paused" && throne?.paused_at
@@ -236,8 +348,12 @@ function useLiveGame(locale: Locale, enabled: boolean) {
   return {
     throne,
     me,
-    joinFailed,
-    retryJoin: () => setJoinFailed(false),
+    now,
+    status,
+    roomExpired,
+    joinError,
+    joinFailed: joinError === "failed",
+    retryJoin: () => setJoinError(null),
     saveName,
     feed,
     rounds,
@@ -248,23 +364,53 @@ function useLiveGame(locale: Locale, enabled: boolean) {
   };
 }
 
-export default function Game() {
+export default function Game({
+  roomId = 1,
+  roomCode = null,
+}: {
+  roomId?: number;
+  roomCode?: string | null;
+}) {
+  return <RoomGame key={roomId} roomId={roomId} roomCode={roomCode} />;
+}
+
+function RoomGame({
+  roomId,
+  roomCode,
+}: {
+  roomId: number;
+  roomCode: string | null;
+}) {
   const params = useSearchParams();
   const router = useRouter();
   const variant = (params.get("variant") ?? "d") as VariantKey;
   const preview = params.get("state");
   const [locale, setLocale] = useState<Locale>("en");
   const [phase, setPhase] = useState<Phase>("idle");
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [lastVerdict, setVerdict] = useState<Verdict | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [intro, setIntro] = useState(false);
   const [previewName, setPreviewName] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const live = useLiveGame(locale, !preview);
-  const courtLive = !!live.throne && (live.throne.status ?? "live") === "live";
+  const live = useLiveGame(locale, !preview, roomId, roomCode);
+  const verdict =
+    live.joinError === "banned" ? ({ kind: "banned" } as const) : lastVerdict;
+  let roomIssue: RoomIssue | null = null;
+  if (live.joinError === "playerCap" || live.joinError === "unknownCode") {
+    roomIssue = live.joinError;
+  } else if (
+    verdict?.kind === "wrongRoom" ||
+    verdict?.kind === "roomFull" ||
+    (verdict?.kind === "dailyLimit" && live.now < verdict.retryAt)
+  ) {
+    roomIssue = verdict.kind;
+  }
+  const courtLive = !!live.throne && live.status === "live";
   const canSubmit =
     !preview &&
     courtLive &&
+    !!live.me &&
+    !roomIssue &&
     phase !== "judging" &&
     verdict?.kind !== "closed" &&
     verdict?.kind !== "banned";
@@ -279,19 +425,23 @@ export default function Game() {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = rtl ? "rtl" : "ltr";
+    return () => {
+      document.documentElement.lang = "en";
+      document.documentElement.dir = "ltr";
+    };
   }, [locale, rtl]);
 
   // Court Jesters: any open client nudges the server; it only moves when the round has been quiet.
   useEffect(() => {
     if (preview || !courtLive || live.throne?.jesters_enabled === false) return;
     const id = setInterval(() => {
-      supabase.rpc("jester_move").then(
+      supabase.rpc("jester_move", { p_room: roomId }).then(
         () => {},
         () => {},
       );
     }, 6000);
     return () => clearInterval(id);
-  }, [preview, courtLive, live.throne?.jesters_enabled]);
+  }, [preview, courtLive, live.throne?.jesters_enabled, roomId]);
 
   const lastFile = useRef<File | null>(null);
   const onFile = useCallback(
@@ -301,7 +451,7 @@ export default function Game() {
       setPhoto(URL.createObjectURL(file));
       setPhase("judging");
       setVerdict(null);
-      const v = await judge(file, locale).catch(
+      const v = await judge(file, locale, roomId).catch(
         (): Verdict => ({ kind: "recess" }),
       );
       setVerdict(v);
@@ -311,7 +461,7 @@ export default function Game() {
           v.kind === "verdict" && v.crowned ? [60, 40, 120] : 40,
         );
     },
-    [canSubmit, locale],
+    [canSubmit, locale, roomId],
   );
 
   const reset = useCallback(() => {
@@ -323,6 +473,10 @@ export default function Game() {
   }, [verdict?.kind]);
 
   const base: VariantProps = {
+    roomId,
+    roomCode,
+    roomIssue,
+    canSnap: canSubmit,
     locale,
     setLocale,
     t: strings(locale),
@@ -365,8 +519,12 @@ export default function Game() {
         disabled={!canSubmit}
         onChange={(e) => onFile(e.target.files?.[0])}
       />
-      <C {...props} />
-      {preview || !courtLive ? null : (
+      {preview === "unknownCode" ? (
+        <UnknownRoom locale={locale} />
+      ) : (
+        <C {...props} />
+      )}
+      {preview || !courtLive || roomIssue ? null : (
         <RoundRecap
           throne={base.throne}
           rounds={base.rounds}
@@ -375,8 +533,9 @@ export default function Game() {
           secondsLeft={base.secondsLeft ?? 0}
         />
       )}
-      {preview ? null : (
+      {preview || roomIssue ? null : (
         <LawPicker
+          roomId={roomId}
           throne={courtLive && verdict?.kind !== "banned" ? base.throne : null}
           rounds={base.rounds}
           me={base.me}

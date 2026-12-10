@@ -34,54 +34,79 @@ function cleanReaction(p: unknown): Reaction | null {
   return { id: crypto.randomUUID(), type: r.type, house, x, at: Date.now() };
 }
 
-export function useRoom(enabled = true) {
+// Realtime reuses an existing topic until it acknowledges the leave.
+const leavingRooms = new Map<number, Promise<unknown>>();
+
+export function useRoom(roomId = 1, enabled = true) {
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [lastVerdict, setLastVerdict] = useState<RoomVerdict | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
-    const ch = supabase.channel("room", {
-      config: { broadcast: { self: true } },
-    });
-    ch.on("broadcast", { event: "react" }, ({ payload }) => {
-      const r = cleanReaction(payload);
-      if (!r) return;
-      setReactions((list) =>
-        [...list.filter((x) => Date.now() - x.at < 3000), r].slice(-60),
-      );
-    })
-      // Trusted source: only the judge function can insert court events.
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "court_events" },
-        ({ new: row }) => {
-          const e = row as Record<string, unknown>;
-          if (e.kind !== "verdict" && e.kind !== "rejected") return;
-          if (typeof e.id === "number" && typeof e.joke === "string") {
-            voiceIds.set(e.joke.slice(0, 160), e.id);
-          }
-          setLastVerdict({
-            kind: e.kind,
-            label:
-              typeof e.label === "string" ? e.label.slice(0, 40) : undefined,
-            score: typeof e.score === "number" ? e.score : undefined,
-            joke: typeof e.joke === "string" ? e.joke.slice(0, 160) : "",
-            name: typeof e.name === "string" ? e.name.slice(0, 40) : undefined,
-            house:
-              e.house === "gold" || e.house === "indigo" ? e.house : undefined,
-            crowned: e.crowned === true,
-            at: Date.now(),
-          });
-        },
-      )
-      .subscribe();
-    channel.current = ch;
+    let disposed = false;
+    async function connect() {
+      await leavingRooms.get(roomId);
+      if (disposed) return;
+      const ch = supabase.channel(`room:${roomId}`, {
+        config: { broadcast: { self: true } },
+      });
+      ch.on("broadcast", { event: "react" }, ({ payload }) => {
+        if (disposed) return;
+        const r = cleanReaction(payload);
+        if (!r) return;
+        setReactions((list) =>
+          [...list.filter((x) => Date.now() - x.at < 3000), r].slice(-60),
+        );
+      })
+        // Trusted source: only the judge function can insert court events.
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "court_events",
+            filter: `room_id=eq.${roomId}`,
+          },
+          ({ new: row }) => {
+            if (disposed) return;
+            const e = row as Record<string, unknown>;
+            if (e.kind !== "verdict" && e.kind !== "rejected") return;
+            if (typeof e.id === "number" && typeof e.joke === "string") {
+              voiceIds.set(e.joke.slice(0, 160), e.id);
+            }
+            setLastVerdict({
+              kind: e.kind,
+              label:
+                typeof e.label === "string" ? e.label.slice(0, 40) : undefined,
+              score: typeof e.score === "number" ? e.score : undefined,
+              joke: typeof e.joke === "string" ? e.joke.slice(0, 160) : "",
+              name:
+                typeof e.name === "string" ? e.name.slice(0, 40) : undefined,
+              house:
+                e.house === "gold" || e.house === "indigo"
+                  ? e.house
+                  : undefined,
+              crowned: e.crowned === true,
+              at: Date.now(),
+            });
+          },
+        )
+        .subscribe();
+      channel.current = ch;
+    }
+    void connect();
     return () => {
+      disposed = true;
+      const ch = channel.current;
+      if (!ch) return;
       channel.current = null;
-      supabase.removeChannel(ch);
+      const leaving = supabase.removeChannel(ch).finally(() => {
+        if (leavingRooms.get(roomId) === leaving) leavingRooms.delete(roomId);
+      });
+      leavingRooms.set(roomId, leaving);
     };
-  }, [enabled]);
+  }, [enabled, roomId]);
 
   // Prune old reactions so the list stays small.
   useEffect(() => {

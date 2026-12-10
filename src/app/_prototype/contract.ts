@@ -5,7 +5,18 @@ import type { Challenge, Player, Round, Throne, Verdict } from "@/lib/supabase";
 
 export type Phase = "idle" | "judging" | "result";
 
+export type RoomIssue =
+  | "roomFull"
+  | "dailyLimit"
+  | "wrongRoom"
+  | "playerCap"
+  | "unknownCode";
+
 export type VariantProps = {
+  roomId: number;
+  roomCode: string | null;
+  roomIssue: RoomIssue | null;
+  roomExpired: boolean;
   locale: Locale;
   setLocale: (l: Locale) => void;
   t: Strings;
@@ -23,6 +34,7 @@ export type VariantProps = {
   /** This player (nickname + house), null until joined. */
   me: Player | null;
   joinFailed: boolean;
+  canSnap: boolean;
   retryJoin: () => void;
   saveName: (name: string) => Promise<void>;
   phase: Phase;

@@ -22,6 +22,7 @@ import {
   useState,
 } from "react";
 import { MARK_PATH } from "@/components/brand/logo";
+import { RoomQr } from "@/components/room-qr";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +49,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { detectLocale, type Locale, strings } from "@/lib/i18n";
+import { roomPath } from "@/lib/room-code";
 import {
   type Challenge,
   type Player,
@@ -194,8 +197,8 @@ export function HostConsole() {
               Sign in with your email. We send a one-time link; no password.
             </p>
             <p className="text-sm text-[#F6EFE0]/70">
-              Signing in on this device ends the player session in this
-              browser. Players here will start again as a new anonymous player.
+              Signing in on this device ends the player session in this browser.
+              Players here will start again as a new anonymous player.
             </p>
             {sent ? (
               <p className="text-[#E8B94A]">
@@ -249,16 +252,8 @@ export function HostConsole() {
               Retry host check
             </Button>
           </div>
-        ) : host?.allowed === false ? (
-          <section className="flex flex-col gap-2">
-            <p>You are signed in, but this account is not a host.</p>
-            <p className="text-sm text-[#F6EFE0]/70">
-              Ask the owner to add this account id:{" "}
-              <code className="select-all">{user.id}</code>
-            </p>
-          </section>
-        ) : host?.allowed ? (
-          <Controls key={user.id} />
+        ) : host ? (
+          <HostRooms key={user.id} userId={user.id} globalHost={host.allowed} />
         ) : (
           <p className="text-[#F6EFE0]/70">Checking…</p>
         )}
@@ -272,7 +267,208 @@ export function HostConsole() {
   );
 }
 
-function Controls() {
+type RoomOption = {
+  id: number;
+  code: string | null;
+  title: string | null;
+  owner: string | null;
+};
+
+function HostRooms({
+  userId,
+  globalHost,
+}: {
+  userId: string;
+  globalHost: boolean;
+}) {
+  const [locale, setLocale] = useState<Locale>("en");
+  const [rooms, setRooms] = useState<RoomOption[] | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [title, setTitle] = useState("");
+  const queryVersion = useRef(0);
+  const creatingRef = useRef(false);
+  const t = strings(locale);
+
+  useEffect(() => setLocale(detectLocale()), []);
+
+  const loadRooms = useCallback(async () => {
+    const version = ++queryVersion.current;
+    const { data, error } = await supabase.rpc("my_rooms");
+    if (version !== queryVersion.current) return;
+    if (data) setRooms(data);
+    setLoadError(error?.message ?? "");
+  }, []);
+
+  useEffect(() => {
+    void loadRooms();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void loadRooms();
+    };
+    const interval = window.setInterval(onVisibility, 8000);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      queryVersion.current += 1;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [loadRooms]);
+
+  const createRoom = async () => {
+    if (creatingRef.current) return;
+    const name = title.trim();
+    const length = Array.from(name).length;
+    if (length < 2 || length > 40) {
+      setCreateError(t.roomTitleInvalid);
+      return;
+    }
+
+    creatingRef.current = true;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const { data, error } = await supabase.rpc("create_room", {
+        p_title: name,
+      });
+      const room = data?.[0];
+      if (room) {
+        setSelectedId(room.id);
+        setTitle("");
+        await loadRooms();
+      } else {
+        setCreateError(
+          error?.message === "magic link required"
+            ? t.hostMagicLink
+            : error?.message === "open room exists"
+              ? t.roomExists
+              : (error?.message ?? t.roomCreateFailed),
+        );
+        if (error?.message === "open room exists") void loadRooms();
+      }
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : String(error));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
+  const owned = rooms?.find((room) => room.owner === userId);
+  const publicCourt = { id: 1, code: null, title: t.publicCourt, owner: null };
+  const options = globalHost ? [publicCourt, ...(rooms ?? [])] : (rooms ?? []);
+  const selected =
+    options.find((room) => room.id === selectedId) ??
+    owned ??
+    (globalHost ? publicCourt : null);
+  const roomOptions = options.map((room) => ({
+    value: room.id,
+    label: room.code
+      ? `${room.title ?? t.roomCode} · ${room.code}`
+      : t.publicCourt,
+  }));
+
+  return (
+    <>
+      <div
+        className="flex flex-col gap-5"
+        dir={locale === "ar" ? "rtl" : "ltr"}
+        lang={locale}
+      >
+        {loadError ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className={ERROR_CLASSES}>
+              {loadError}
+            </p>
+            <Button variant="secondary" onClick={loadRooms}>
+              {t.retryName}
+            </Button>
+          </div>
+        ) : null}
+        {!rooms && !loadError ? (
+          <output className={MUTED_CLASSES}>{t.loadingRooms}</output>
+        ) : null}
+        {globalHost && selected ? (
+          <div className="grid gap-2">
+            <Label htmlFor="host-room-picker">{t.roomPicker}</Label>
+            <Select
+              items={roomOptions}
+              value={selected.id}
+              onValueChange={(id) => setSelectedId(id)}
+            >
+              <SelectTrigger
+                id="host-room-picker"
+                className={`${INPUT_CLASSES} w-full`}
+              >
+                <SelectValue className="min-w-0 truncate" />
+              </SelectTrigger>
+              <SelectContent
+                dir={locale === "ar" ? "rtl" : "ltr"}
+                className={POPOVER_CLASSES}
+              >
+                <SelectGroup>
+                  {roomOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+        {rooms && !owned ? (
+          <form
+            className="grid gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createRoom();
+            }}
+          >
+            <Label htmlFor="host-room-title">{t.roomTitle}</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="host-room-title"
+                dir="auto"
+                className={`${INPUT_CLASSES} min-w-40 flex-1`}
+                value={title}
+                required
+                placeholder={t.roomTitleHint}
+                disabled={creating}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setCreateError("");
+                }}
+              />
+              <Button
+                type="submit"
+                size="lg"
+                className="h-11 bg-gold text-ink hover:bg-gold/85"
+                disabled={creating}
+              >
+                {creating ? t.startingRoom : t.startRoom}
+              </Button>
+            </div>
+            {createError ? (
+              <p role="alert" className={ERROR_CLASSES}>
+                {createError}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
+      </div>
+      {selected ? (
+        <Controls key={selected.id} room={selected} locale={locale} />
+      ) : null}
+    </>
+  );
+}
+
+function Controls({ room, locale }: { room: RoomOption; locale: Locale }) {
+  const roomId = room.id;
+  const [authorized, setAuthorized] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [throne, setThrone] = useState<Throne | null>(null);
   const [feed, setFeed] = useState<Challenge[] | null>(null);
   const [players, setPlayers] = useState<HostPlayer[] | null>(null);
@@ -292,21 +488,38 @@ function Controls() {
 
   const load = useCallback(async () => {
     const request = ++loadRequest.current;
+    const { data: allowed, error: hostError } = await supabase.rpc(
+      "is_room_host",
+      { p_room: roomId },
+    );
+    if (request <= appliedRequest.current) return;
+    if (hostError || allowed !== true) {
+      appliedRequest.current = request;
+      setAuthorized(false);
+      setLoadErrors({
+        game: hostError?.message ?? "Host access is required for this room.",
+      });
+      return;
+    }
     const [game, entries, roster] = await Promise.all([
-      supabase.from("throne").select("*").eq("id", 1).single(),
+      supabase.from("throne").select("*").eq("id", roomId).single(),
       supabase
         .from("challenges")
         .select("*")
+        .eq("room_id", roomId)
         .order("created_at", { ascending: false })
         .limit(15),
       supabase
         .from("players")
         .select("id,name,house,banned")
+        .eq("room_id", roomId)
         .order("name")
         .order("id"),
     ]);
     if (request <= appliedRequest.current) return;
     appliedRequest.current = request;
+    setAuthorized(true);
+    setNow(Date.now());
     if (game.data) setThrone(game.data as Throne);
     if (entries.data) setFeed(entries.data as Challenge[]);
     if (roster.data) setPlayers(roster.data as HostPlayer[]);
@@ -315,20 +528,40 @@ function Controls() {
       entries: entries.error?.message,
       players: roster.error?.message,
     });
-  }, []);
+  }, [roomId]);
 
   useEffect(() => {
     void load();
     const channel = supabase
-      .channel("host")
+      .channel(`host:${roomId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "throne" },
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "throne",
+          filter: `id=eq.${roomId}`,
+        },
         load,
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "challenges" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "challenges",
+          filter: `room_id=eq.${roomId}`,
+        },
+        load,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "challenges",
+          filter: `room_id=eq.${roomId}`,
+        },
         load,
       )
       .subscribe((status) => {
@@ -346,7 +579,7 @@ function Controls() {
       document.removeEventListener("visibilitychange", refreshVisible);
       void supabase.removeChannel(channel);
     };
-  }, [load]);
+  }, [load, roomId]);
 
   const run = async (
     section: Section,
@@ -364,7 +597,7 @@ function Controls() {
       else setFeedback({ section, message, error: true });
     };
     try {
-      const { error } = await supabase.rpc(rpc, args);
+      const { error } = await supabase.rpc(rpc, { ...args, p_room: roomId });
       if (error) reportError(error.message);
       await load();
       if (!error) {
@@ -470,9 +703,17 @@ function Controls() {
     </div>
   );
 
+  if (!authorized) {
+    return loadErrors.game ? (
+      <p role="alert" className={ERROR_CLASSES}>
+        {loadErrors.game}
+      </p>
+    ) : null;
+  }
+
   return (
     <div className="flex flex-col gap-8">
-      <JoinLinks />
+      <JoinLinks room={room} throne={throne} now={now} locale={locale} />
 
       <section className="flex flex-col gap-3">
         <h2 className={MUTED_CLASSES}>Game</h2>
@@ -903,9 +1144,30 @@ function Controls() {
   );
 }
 
-function JoinLinks() {
+function JoinLinks({
+  room,
+  throne,
+  now,
+  locale,
+}: {
+  room: RoomOption;
+  throne: Throne | null;
+  now: number;
+  locale: Locale;
+}) {
+  const t = strings(locale);
+  const path = roomPath(room.code);
   // Links first render after the browser has verified the host.
-  const joinUrl = window.location.origin;
+  const joinUrl = room.code
+    ? new URL(path, window.location.origin).href
+    : window.location.origin;
+  const minutes = throne?.expires_at
+    ? Math.max(0, Math.ceil((Date.parse(throne.expires_at) - now) / 60_000))
+    : null;
+  const remaining =
+    minutes === null
+      ? null
+      : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
   const [copyStatus, setCopyStatus] = useState<
     "pending" | "copied" | "unavailable" | null
   >(null);
@@ -921,23 +1183,68 @@ function JoinLinks() {
   };
 
   return (
-    <section className="flex flex-col gap-2">
+    <section
+      className="flex flex-col gap-3"
+      dir={locale === "ar" ? "rtl" : "ltr"}
+      lang={locale}
+    >
+      {room.code ? (
+        <div className="mb-2 flex flex-wrap items-center gap-5 border-b border-cream/15 pb-5">
+          <RoomQr
+            path={path}
+            label={t.roomQr}
+            className="size-24 shrink-0 rounded-lg bg-cream sm:size-28"
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold wrap-anywhere">
+              <bdi>{room.title}</bdi>
+            </h2>
+            <p className="mt-1 font-mono text-3xl font-semibold tracking-wider text-gold sm:text-4xl">
+              <span className="sr-only">{t.roomCode} </span>
+              <bdi dir="ltr" translate="no">
+                {room.code}
+              </bdi>
+            </p>
+            <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              {throne?.photo_cap ? (
+                <div className="flex items-baseline gap-2">
+                  <dt className={MUTED_CLASSES}>{t.photosUsed}</dt>
+                  <dd>
+                    <bdi dir="ltr" className="tabular-nums">
+                      {throne.photos_used ?? 0}/{throne.photo_cap}
+                    </bdi>
+                  </dd>
+                </div>
+              ) : null}
+              {remaining !== null ? (
+                <div className="flex items-baseline gap-2">
+                  <dt className={MUTED_CLASSES}>{t.timeLeft}</dt>
+                  <dd>
+                    <bdi dir="ltr" className="tabular-nums">
+                      {remaining}
+                    </bdi>
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor="host-join-url">Join link</Label>
+        <Label htmlFor="host-join-url">{t.joinLink}</Label>
         <Button
           nativeButton={false}
           variant="ghost"
           render={
             <Link
-              href="/"
+              href={path}
               target="_blank"
               rel="noopener noreferrer"
               prefetch={false}
             />
           }
         >
-          <ExternalLink aria-hidden /> Open stage
-          <span className="sr-only"> (opens in a new tab)</span>
+          <ExternalLink aria-hidden /> {t.openStage}
         </Button>
       </div>
       <div className="flex items-center gap-2">
@@ -954,20 +1261,20 @@ function JoinLinks() {
           variant="secondary"
           size="lg"
           className="h-11"
-          aria-label="Copy join link"
+          aria-label={t.copyLink}
           disabled={copyStatus === "pending"}
           onClick={copyJoinUrl}
         >
           <Copy aria-hidden />{" "}
-          {copyStatus === "pending" ? "Copying…" : "Copy link"}
+          {copyStatus === "pending" ? t.copyingLink : t.copyLink}
         </Button>
       </div>
       {copyStatus === "copied" ? (
-        <output className="text-sm text-[#E8B94A]">Join link copied</output>
+        <output className="text-sm text-[#E8B94A]">{t.joinLinkCopied}</output>
       ) : null}
       {copyStatus === "unavailable" ? (
         <p role="alert" className={ERROR_CLASSES}>
-          Select and copy the link manually.
+          {t.copyLinkManually}
         </p>
       ) : null}
     </section>

@@ -12,7 +12,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { Cairo, JetBrains_Mono, Space_Grotesk } from "next/font/google";
-import QRCode from "qrcode";
+import Link from "next/link";
 import {
   type CSSProperties,
   type FormEvent,
@@ -27,8 +27,11 @@ import { Logo, LogoMark } from "@/components/brand/logo";
 import { HallOfFame } from "@/components/hall-of-fame";
 import { LiveTicker } from "@/components/live-ticker";
 import { LocaleMenu } from "@/components/locale-menu";
+import { RoomCodeForm } from "@/components/room-code-form";
+import { RoomQr } from "@/components/room-qr";
 import { AnimatedList } from "@/components/ui/animated-list";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { crownBurst } from "@/components/ui/confetti";
 import {
   Drawer,
@@ -59,8 +62,9 @@ import {
   stopSpeaking,
   useRoom,
 } from "@/lib/room";
+import { roomPath } from "@/lib/room-code";
 import type { Challenge, House, Player, Throne } from "@/lib/supabase";
-import type { VariantProps } from "./contract";
+import type { RoomIssue, VariantProps } from "./contract";
 
 const mono = JetBrains_Mono({
   subsets: ["latin"],
@@ -640,16 +644,21 @@ export function VariantD(props: VariantProps) {
   } = props;
   const c = COPY[locale];
   const desktop = useMedia("(min-width: 1024px)");
-  const courtStatus = throne?.status ?? "live";
+  const courtStatus = props.roomExpired ? "ended" : (throne?.status ?? "live");
   const active = courtStatus === "live";
   const voiceEnabled = !!throne && throne.voice_enabled !== false;
   const closed = verdict?.kind === "closed";
-  const notice = active
-    ? verdict?.kind === "banned"
-      ? "banned"
-      : null
-    : courtStatus;
-  const room = useRoom(!props.previewRanking);
+  const playerNotice = verdict?.kind === "banned" ? "banned" : props.roomIssue;
+  // A projector still shows the room when its browser could not take a player seat.
+  const spectator =
+    desktop &&
+    !props.previewRanking &&
+    (playerNotice === "playerCap" || playerNotice === "banned");
+  const notice =
+    courtStatus === "ended"
+      ? "ended"
+      : ((spectator ? null : playerNotice) ?? (active ? null : courtStatus));
+  const room = useRoom(props.roomId, !props.previewRanking);
   const [menu, setMenu] = useState(false);
   const [flash, setFlash] = useState(0);
   const [sound, setSound] = useState(false);
@@ -759,8 +768,8 @@ export function VariantD(props: VariantProps) {
         }
       : null;
   const ownCrown =
-    active && crowned && verdict?.kind === "verdict" ? verdict : null;
-  const stageCrown = desktop && active ? roomCrown : null;
+    !notice && crowned && verdict?.kind === "verdict" ? verdict : null;
+  const stageCrown = desktop && !notice ? roomCrown : null;
   const stageHasVerdict = (phase !== "idle" && !crowned) || !!roomV;
   const onSnap = () => {
     sfx.shutter();
@@ -770,7 +779,7 @@ export function VariantD(props: VariantProps) {
   const onReact = (type: Reaction["type"]) => room.react(type, me?.house);
   // An open modal (intro, crowned takeover) makes the game behind it inert.
   // The stage (desktop/projector) never shows the intro: it is the phone's name and rules card.
-  const showIntro = !!props.intro && !notice && !desktop;
+  const showIntro = (props.intro || props.joinFailed) && !notice && !desktop;
   const modalOpen = !!ownCrown || !!stageCrown || showIntro;
 
   return (
@@ -788,7 +797,11 @@ export function VariantD(props: VariantProps) {
       {/* ================= PHONE ================= */}
       <div className="lg:hidden" inert={modalOpen}>
         {!desktop && !props.previewRanking && throne && !notice ? (
-          <LiveTicker myName={me?.name ?? null} locale={locale} />
+          <LiveTicker
+            roomId={props.roomId}
+            myName={me?.name ?? null}
+            locale={locale}
+          />
         ) : null}
         <main className="vd-phone" data-status={notice ?? undefined}>
           {!notice ? <Sensor throne={throne} /> : null}
@@ -879,7 +892,9 @@ export function VariantD(props: VariantProps) {
                 type="button"
                 className="vd-shutter"
                 onClick={onSnap}
-                disabled={loading || closed || phase === "judging"}
+                disabled={
+                  loading || closed || phase === "judging" || !props.canSnap
+                }
                 aria-labelledby={snapLabelId}
                 data-urgent={urgent}
               >
@@ -918,9 +933,8 @@ export function VariantD(props: VariantProps) {
           {...props}
           open={
             !desktop &&
-            (closed ||
-              (!notice &&
-                (phase === "judging" || (phase === "result" && !crowned))))
+            !notice &&
+            (closed || phase === "judging" || (phase === "result" && !crowned))
           }
           scene={scene}
           c={c}
@@ -936,7 +950,12 @@ export function VariantD(props: VariantProps) {
       >
         <main className="vd-stage-photo">
           {desktop && !props.previewRanking ? (
-            <LiveTicker stage myName={null} locale={locale} />
+            <LiveTicker
+              roomId={props.roomId}
+              stage
+              myName={null}
+              locale={locale}
+            />
           ) : null}
           {notice ? (
             desktop && <CourtStatus {...props} notice={notice} stage />
@@ -1044,7 +1063,7 @@ export function VariantD(props: VariantProps) {
           locale={locale}
         />
       ) : null}
-      {buzzer && throne ? (
+      {buzzer && throne && !notice ? (
         <Buzzer throne={throne} house={champHouse} c={c} />
       ) : null}
       {showIntro ? (
@@ -1063,7 +1082,8 @@ export function VariantD(props: VariantProps) {
         onOpenChange={setMenu}
         c={c}
         t={t}
-        me={me}
+        me={props.roomIssue === "wrongRoom" ? null : me}
+        roomId={props.roomId}
         saveName={saveName}
         locale={locale}
         setLocale={setLocale}
@@ -1086,25 +1106,54 @@ function CourtStatus({
   verdict,
   previewRanking,
   secondsLeft,
+  roomId,
+  roomCode,
+  roomExpired,
+  throne,
+  joinFailed,
+  retryJoin,
 }: Pick<
   VariantProps,
-  "t" | "locale" | "me" | "verdict" | "previewRanking" | "secondsLeft"
+  | "t"
+  | "locale"
+  | "me"
+  | "verdict"
+  | "previewRanking"
+  | "secondsLeft"
+  | "roomId"
+  | "roomCode"
+  | "roomExpired"
+  | "throne"
+  | "joinFailed"
+  | "retryJoin"
 > & {
-  notice: "lobby" | "paused" | "ended" | "banned";
+  notice: "lobby" | "paused" | "ended" | "banned" | RoomIssue;
   stage?: boolean;
 }) {
-  const title = notice === "banned" ? t.barred : t[notice];
-  const hint = {
+  const title =
+    notice === "banned"
+      ? t.barred
+      : notice === "ended" && roomExpired
+        ? t.roomExpired
+        : t[notice];
+  const hints: Partial<Record<typeof notice, string>> = {
     lobby: t.lobbyHint,
     paused: t.pausedHint,
     banned: t.banned,
-    ended: null,
-  }[notice];
+    unknownCode: t.unknownCodeHint,
+  };
+  const hint = hints[notice];
+  const showCodeForm =
+    notice === "unknownCode" ||
+    notice === "playerCap" ||
+    notice === "wrongRoom";
   const lobby = notice === "lobby";
   const c = COPY[locale];
   return (
     <section className="vd-status" data-status={notice}>
-      {stage && lobby ? <StageJoin c={c} lobby /> : null}
+      {stage && lobby ? (
+        <StageJoin c={c} t={t} code={roomCode} title={throne?.title} lobby />
+      ) : null}
       <div aria-live="polite">
         {!stage || !lobby ? (
           <JudgeMark
@@ -1122,10 +1171,37 @@ function CourtStatus({
         ) : null}
         <h1>{title}</h1>
         {hint ? <p>{hint}</p> : null}
-        {!stage && notice !== "banned" && verdict?.kind === "banned" ? (
-          <p>{t.banned}</p>
+        {!stage && lobby && joinFailed ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert">{t.nameLoadError}</p>
+            <Button type="button" variant="secondary" onClick={retryJoin}>
+              {t.retryName}
+            </Button>
+          </div>
         ) : null}
       </div>
+      {notice === "wrongRoom" &&
+      verdict?.kind === "wrongRoom" &&
+      verdict.href ? (
+        <Button
+          nativeButton={false}
+          render={<Link href={verdict.href} prefetch={false} />}
+          className="h-11 self-start bg-gold text-ink hover:bg-gold/85"
+        >
+          {t.goToRoom}
+        </Button>
+      ) : null}
+      {notice === "playerCap" ? (
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-11 self-start"
+          onClick={retryJoin}
+        >
+          {t.retryName}
+        </Button>
+      ) : null}
+      {showCodeForm ? <RoomCodeForm t={t} label={t.enterRoomCode} /> : null}
       {stage && notice === "paused" && secondsLeft !== null ? (
         <p className="vd-status-clock vd-num">
           {secondsLeft}
@@ -1134,6 +1210,7 @@ function CourtStatus({
       ) : null}
       {notice === "ended" ? (
         <HallOfFame
+          roomId={roomId}
           locale={locale}
           limit={5}
           meName={stage ? null : me?.name}
@@ -1412,51 +1489,65 @@ function Feed({
 }
 
 /* ---------- QR ---------- */
-function Qr() {
-  const [d, setD] = useState<{ path: string; n: number } | null>(null);
-  useEffect(() => {
-    const q = QRCode.create(window.location.origin, {
-      errorCorrectionLevel: "M",
-    });
-    const n = q.modules.size;
-    let path = "";
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++)
-        if (q.modules.get(x, y)) path += `M${x} ${y}h1v1h-1z`;
-    setD({ path, n });
-  }, []);
-  if (!d) return <div className="vd-qr" />;
-  return (
-    <svg
-      className="vd-qr"
-      viewBox={`-4 -4 ${d.n + 8} ${d.n + 8}`}
-      role="img"
-      aria-label="QR"
-      shapeRendering="crispEdges"
-    >
-      <path d={d.path} fill="#0D0B08" />
-    </svg>
-  );
-}
-
-function StageJoin({ c, lobby = false }: { c: Copy; lobby?: boolean }) {
+function StageJoin({
+  c,
+  t,
+  code,
+  title,
+  lobby = false,
+}: {
+  c: Copy;
+  t: T;
+  code: string | null;
+  title?: string | null;
+  lobby?: boolean;
+}) {
   const [host, setHost] = useState("");
   useEffect(() => setHost(window.location.host), []);
   return (
-    <section className="vd-join" data-lobby={lobby}>
-      {lobby ? <p className="vd-join-t">{c.join}</p> : null}
-      <Qr />
+    <section className="vd-join" data-lobby={lobby} data-private={!!code}>
+      {lobby && !code ? <p className="vd-join-t">{c.join}</p> : null}
+      <RoomQr
+        path={roomPath(code)}
+        label={code ? t.roomQr : c.join}
+        className="vd-qr"
+      />
       <div className="min-w-0">
-        {!lobby ? <p className="vd-join-t">{c.join}</p> : null}
-        <p className="vd-join-url vd-num">
-          <bdi dir="ltr" translate="no">
-            {host}
-          </bdi>
-        </p>
+        {code ? (
+          <>
+            {title && lobby ? (
+              <p className="vd-room-title">
+                <bdi>{title}</bdi>
+              </p>
+            ) : null}
+            <p className="vd-join-t">{t.roomCode}</p>
+            <p className="vd-join-url vd-num">
+              <bdi dir="ltr" translate="no">
+                {code}
+              </bdi>
+            </p>
+          </>
+        ) : (
+          <>
+            {!lobby ? <p className="vd-join-t">{c.join}</p> : null}
+            <p className="vd-join-url vd-num">
+              <bdi dir="ltr" translate="no">
+                {host}
+              </bdi>
+            </p>
+          </>
+        )}
         <p className="vd-join-hint">{c.joinHint}</p>
-        <a className="vd-vote" href={VOTE_URL} target="_blank" rel="noreferrer">
-          {c.vote}
-        </a>
+        {!code ? (
+          <a
+            className="vd-vote"
+            href={VOTE_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {c.vote}
+          </a>
+        ) : null}
       </div>
     </section>
   );
@@ -1471,7 +1562,7 @@ function Tower(
   },
 ) {
   const { throne, feed, c, locale, setLocale, sound, setSound } = props;
-  const status = throne?.status ?? "live";
+  const status = props.roomExpired ? "ended" : (throne?.status ?? "live");
   const active = status === "live";
   const jesterHolds =
     status !== "ended" && throne?.champion_player === JESTER_PLAYER_ID;
@@ -1542,6 +1633,7 @@ function Tower(
 
       {active ? (
         <HallOfFame
+          roomId={props.roomId}
           locale={locale}
           limit={3}
           className="vd-hof-wrap"
@@ -1558,7 +1650,9 @@ function Tower(
         </section>
       ) : null}
 
-      {status !== "lobby" && status !== "ended" ? <StageJoin c={c} /> : null}
+      {status !== "lobby" && status !== "ended" ? (
+        <StageJoin c={c} t={props.t} code={props.roomCode} />
+      ) : null}
     </aside>
   );
 }
@@ -2156,6 +2250,7 @@ function Intro({
           <summary>{t.howToPlay}</summary>
           <Rules c={c} />
         </details>
+        <RoomCodeForm t={t} />
         {me ? (
           <NameEditor
             key={me.id}
@@ -2217,8 +2312,10 @@ function CourtMenu({
   law,
   rounds,
   previewRanking,
+  roomId,
 }: {
   open: boolean;
+  roomId: number;
   onOpenChange: (o: boolean) => void;
   c: Copy;
   t: T;
@@ -2277,9 +2374,11 @@ function CourtMenu({
         <SheetDescription className="vd-mini">
           {law ? `${t.law}: ${law}` : c.loading}
         </SheetDescription>
+        <RoomCodeForm t={t} />
         <Rules c={c} />
         {open ? (
           <HallOfFame
+            roomId={roomId}
             locale={locale}
             limit={5}
             meName={me?.name}
@@ -2370,6 +2469,10 @@ const CSS = `
 .vd-join[data-lobby=true]{ flex-direction:column; gap:12px; border:0; padding:0; }
 .vd-join[data-lobby=true] .vd-qr{ width:42vh; height:42vh; }
 .vd-status .vd-join[data-lobby=true] .vd-join-url{ margin:0; font-size:48px; color:var(--gold); }
+.vd-stage .vd-status .vd-join[data-lobby=true][data-private=true]{ flex-direction:row; gap:clamp(28px,5vw,80px); text-align:start; }
+.vd-status .vd-join[data-lobby=true][data-private=true] .vd-qr{ inline-size:min(40vh,28vw); block-size:auto; aspect-ratio:1; }
+.vd-stage .vd-status .vd-join[data-lobby=true][data-private=true] .vd-join-url{ font-size:clamp(54px,9vw,144px); line-height:1.05; }
+.vd-stage .vd-status .vd-room-title{ max-inline-size:24ch; margin-block-end:20px; overflow-wrap:anywhere; color:var(--cream); }
 
 /* judge mark */
 .vd-judge{ color:var(--gold); overflow:visible; flex:none; --seam:var(--ink); }

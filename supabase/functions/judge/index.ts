@@ -29,7 +29,6 @@ function background(
 }
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const ANTHROPIC_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
@@ -227,7 +226,12 @@ function json(body: unknown, status = 200): Response {
 }
 
 function courtError(message: string | undefined): Response | undefined {
-  if (message === "court closed") return json({ closed: true }, 409);
+  if (message === "room full") return json({ roomFull: true }, 429);
+  if (message === "daily limit") return json({ dailyLimit: true }, 429);
+  if (message === "room expired" || message === "court closed") {
+    return json({ closed: true }, 409);
+  }
+  if (message === "wrong room") return json({ wrongRoom: true }, 403);
   if (message === "banned") return json({ banned: true }, 403);
 }
 
@@ -253,7 +257,7 @@ Deno.serve(async (req) => {
   const user = userData.user;
   if (!user) return json({ error: "auth" }, 401);
 
-  const { path, locale } = await req.json().catch(() => ({}));
+  const { path, locale, room = 1 } = (await req.json().catch(() => ({}))) ?? {};
   if (
     typeof path !== "string" ||
     !path.startsWith(`${user.id}/`) ||
@@ -261,22 +265,38 @@ Deno.serve(async (req) => {
   ) {
     return json({ error: "path" }, 400);
   }
+  if (!Number.isSafeInteger(room) || room < 1) {
+    return json({ error: "room" }, 400);
+  }
+
   const photos = admin.storage.from("photos");
-  const court = createClient(SUPABASE_URL, ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  // Independent steps run together: rate-limit claim, round tick, photo download, player lookup.
   const [
-    { data: claimed, error: rateLimitError },
-    { error: tickError },
     { data: file, error: fileError },
     { data: player, error: playerError },
   ] = await Promise.all([
-    admin.rpc("claim_judge_attempt", { p_player: user.id }),
-    admin.rpc("tick_round"),
     photos.download(path),
-    court.rpc("join_court").single(),
+    admin
+      .from("players")
+      .select("name")
+      .eq("id", user.id)
+      .eq("room_id", room)
+      .maybeSingle(),
   ]);
+  if (playerError) {
+    console.warn("[judge] player lookup failed:", playerError.message);
+    return json({ recess: true }, 503);
+  }
+  if (!player) return json({ wrongRoom: true }, 403);
+  if (fileError || !file) return json({ error: "photo" }, 400);
+
+  // Concurrent requests can both download the photo. Only the one that deletes it may judge it.
+  const { data: removed, error: removeError } = await photos.remove([path]);
+  if (removeError || !removed?.length) return json({ error: "photo" }, 400);
+
+  const { data: claimed, error: rateLimitError } = await admin.rpc(
+    "claim_judge_attempt",
+    { p_player: user.id, p_room: room },
+  );
   const claimError = courtError(rateLimitError?.message);
   if (claimError) return claimError;
   if (rateLimitError || typeof claimed !== "boolean") {
@@ -284,6 +304,8 @@ Deno.serve(async (req) => {
     return json({ recess: true }, 503);
   }
   if (!claimed) return json({ error: "slow" }, 429);
+
+  const { error: tickError } = await admin.rpc("tick_round", { p_room: room });
   if (tickError) {
     console.warn("[judge] round tick failed:", tickError.message);
     return json({ recess: true }, 503);
@@ -292,28 +314,23 @@ Deno.serve(async (req) => {
   const language = LANGUAGES[locale] ?? LANGUAGES.en;
 
   // The throne is read after the tick so it carries the current law.
-  const { data: throne } = await admin
+  const { data: throne, error: throneError } = await admin
     .from("throne")
     .select(
-      "law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name, game_started_at",
+      "status, law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name, game_started_at",
     )
-    .eq("id", 1)
+    .eq("id", room)
     .single();
-  if (fileError || !file) return json({ error: "photo" }, 400);
-  if (playerError || !player) {
-    console.warn("[judge] player lookup failed:", playerError?.message);
+  if (throneError || !throne) {
+    console.warn("[judge] throne lookup failed:", throneError?.message);
     return json({ recess: true }, 503);
   }
-
-  // Concurrent requests can both download the photo. Only the one that deletes it may judge it.
-  const { data: removed, error: removeError } = await photos.remove([path]);
-  if (removeError || !removed?.length || !throne)
-    return json({ error: "photo" }, 400);
+  if (throne.status !== "live") return json({ closed: true }, 409);
 
   const mediaType = file.type === "image/webp" ? "image/webp" : "image/jpeg";
   const bytes = await file.arrayBuffer();
   const image = toBase64(new Uint8Array(bytes));
-  const { name: nickname } = player as { name: string };
+  const { name: nickname } = player;
   const crownedAt = Date.parse(throne.crowned_at);
   const reigning = Math.floor((Date.now() - crownedAt) / 1000);
   const scoreNow = Math.max(0, throne.champion_score - reigning);
@@ -362,7 +379,7 @@ Deno.serve(async (req) => {
     background("judge", () =>
       admin
         .from("court_events")
-        .insert({ kind: "rejected", joke: "", name: nickname }),
+        .insert({ kind: "rejected", joke: "", name: nickname, room_id: room }),
     );
     return json({ rejected: verdict.kind, joke: verdict.joke });
   }
@@ -390,6 +407,7 @@ Deno.serve(async (req) => {
       p_joke: verdict.joke,
       p_image_url: imageUrl,
       p_game_started_at: throne.game_started_at,
+      p_room: room,
     })
     .single();
   const verdictError = courtError(rpcError?.message);

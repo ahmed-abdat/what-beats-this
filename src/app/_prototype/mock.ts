@@ -10,6 +10,13 @@ export const PREVIEW_STATES = [
   "empty",
   "throne",
   "lobby",
+  "privateLobby",
+  "roomFull",
+  "dailyLimit",
+  "wrongRoom",
+  "roomExpired",
+  "unknownCode",
+  "playerCap",
   "paused",
   "ended",
   "judging",
@@ -160,6 +167,9 @@ export function mockProps(
     feed: FEED,
     rounds: ROUNDS,
     previewRanking: RANKING,
+    roomIssue: null,
+    roomExpired: false,
+    canSnap: true,
     phase: "idle",
     verdict: null,
     preview: null,
@@ -269,6 +279,33 @@ export function mockProps(
         secondsLeft: null,
         rounds: [],
         previewRanking: [],
+      };
+    case "privateLobby":
+      return {
+        ...p,
+        roomCode: "C7K9HX",
+        throne: { ...THRONE, status: "lobby", title: "Friday court" },
+        secondsLeft: null,
+        rounds: [],
+        previewRanking: [],
+      };
+    case "roomFull":
+    case "dailyLimit":
+    case "playerCap":
+      return { ...p, roomIssue: state, canSnap: false };
+    case "wrongRoom":
+      return {
+        ...p,
+        roomIssue: state,
+        canSnap: false,
+        verdict: { kind: state, href: "/" },
+      };
+    case "roomExpired":
+      return {
+        ...p,
+        throne: { ...THRONE, status: "ended" },
+        roomExpired: true,
+        secondsLeft: null,
       };
     case "paused":
       return {

@@ -39,11 +39,13 @@ const COPY = {
 /** Usurper's law: the last round's winner picks the next law during the first seconds of the round. */
 export function LawPicker({
   throne,
+  roomId = 1,
   rounds,
   me,
   locale,
   secondsLeft,
 }: {
+  roomId?: number;
   throne: Throne | null;
   rounds: Round[];
   me: Player | null;
@@ -71,7 +73,10 @@ export function LawPicker({
     setFailed(false);
     sfx.gavel();
     buzz(40);
-    const { error } = await supabase.rpc("decree_law", { p_law: law });
+    const { error } = await supabase.rpc("decree_law", {
+      p_law: law,
+      p_room: roomId,
+    });
     if (error) {
       setDone(null);
       setFailed(true);
