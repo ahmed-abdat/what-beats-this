@@ -68,9 +68,6 @@ begin
   exception when undefined_column or insufficient_privilege then
     null;
   end;
-  if (select to_jsonb(t) ? 'owner' from public.throne as t where id = -11) is distinct from false then
-    raise exception 'Public throne rows must remain readable without exposing the owner';
-  end if;
   if public.resolve_room(' tstaaa ') is distinct from -11
     or public.resolve_room('TSTZZZ') is not null
   then
@@ -103,6 +100,9 @@ begin
   if public.room_code(-11) is distinct from 'TSTAAA' or public.room_code(-12) is not null then
     raise exception 'A player must only get the code of their current room';
   end if;
+  if (select to_jsonb(t) ? 'owner' from public.throne as t where id = -11) is distinct from false then
+    raise exception 'Members must be able to read their throne row without exposing the owner';
+  end if;
 end;
 $$;
 rollback to savepoint room_code_member;
@@ -130,6 +130,59 @@ end;
 $$;
 rollback to savepoint room_code_hosts;
 release savepoint room_code_hosts;
+
+savepoint room_read_scope;
+insert into public.players (id, name, house) values
+  ('c1000000-0000-4000-8000-000000000004', 'Public Mug', 'gold');
+
+insert into public.challenges (room_id, player, name, law, label, score, hidden, created_at)
+select t.id, p.id, p.name, t.law, 'Room scope fixture', 10, visibility.hidden,
+  greatest(clock_timestamp(), t.game_started_at)
+from public.throne as t join public.players as p on p.room_id = t.id
+cross join (values (false), (true)) as visibility(hidden)
+where p.id in ('c1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000004');
+
+insert into public.court_events (room_id, challenge_id, kind, joke, hidden)
+select room_id, id, 'verdict', 'Room scope fixture', hidden
+from public.challenges where label = 'Room scope fixture';
+
+insert into public.rounds (room_id, game_started_at, round_no, law, ended_at)
+select id, now() - interval '1 day', 1, law, now() from public.throne where id in (1, -12);
+
+create function pg_temp.check_room_reads(room bigint, visible boolean, can_read_hidden boolean)
+returns void language plpgsql as $$
+begin
+  if exists (select 1 from public.throne where id = room) <> visible
+    or exists (select 1 from public.players where room_id = room) <> visible
+    or exists (select 1 from public.rounds where room_id = room) <> visible
+    or exists (select 1 from public.challenges where room_id = room and not hidden) <> visible
+    or exists (select 1 from public.court_events where room_id = room and not hidden) <> visible
+    or exists (select 1 from public.hall_of_fame where room_id = room) <> visible
+    or exists (select 1 from public.challenges where room_id = room and hidden) <> can_read_hidden
+    or exists (select 1 from public.court_events where room_id = room and hidden) <> can_read_hidden
+  then
+    raise exception 'Unexpected room % visibility for % (role %, visible %, hidden %)',
+      room, auth.uid(), current_user, visible, can_read_hidden;
+  end if;
+end;
+$$;
+
+set local request.jwt.claims = '{"role":"anon"}';
+set local role anon;
+select pg_temp.check_room_reads(1, true, false);
+select pg_temp.check_room_reads(-12, false, false);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+select pg_temp.check_room_reads(-12, false, false);
+select public.join_room('TSTBBB');
+select pg_temp.check_room_reads(-12, true, false);
+
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000012","role":"authenticated","is_anonymous":false}';
+select pg_temp.check_room_reads(-12, true, true);
+
+rollback to savepoint room_read_scope;
+release savepoint room_read_scope;
 
 savepoint claim_ok;
 set local request.jwt.claims = '{"role":"service_role"}';
@@ -288,6 +341,7 @@ update public.throne set expires_at = now() - interval '1 second' where id = -11
 set local request.jwt.claims = '{"role":"anon"}';
 set local role anon;
 select public.tick_round(-11);
+reset role;
 do $$
 begin
   if (select status from public.throne where id = -11) is distinct from 'ended'
@@ -373,8 +427,10 @@ rollback to savepoint join_at_cap;
 release savepoint join_at_cap;
 
 savepoint join_moves_player;
-set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
 set local role authenticated;
+select public.host_rename_player('c1000000-0000-4000-8000-000000000001', 'Blue Mug', -11);
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
 do $$
 declare
   v_player public.players;
@@ -388,6 +444,17 @@ begin
   end if;
 end;
 $$;
+select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -12)$q$, 'name locked by host');
+do $$
+declare
+  v_player public.players := public.join_room('TSTAAA');
+begin
+  if v_player.room_id is distinct from -11 or v_player.name is distinct from 'Blue Mug 2' then
+    raise exception 'Returning to the original room must keep the current name when available';
+  end if;
+end;
+$$;
+select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -11)$q$, 'name locked by host');
 rollback to savepoint join_moves_player;
 release savepoint join_moves_player;
 

@@ -644,21 +644,25 @@ export function VariantD(props: VariantProps) {
   } = props;
   const c = COPY[locale];
   const desktop = useMedia("(min-width: 1024px)");
-  const courtStatus = props.roomExpired ? "ended" : (throne?.status ?? "live");
+  const courtStatus = props.roomExpired
+    ? "ended"
+    : (throne?.status ?? props.status);
   const active = courtStatus === "live";
   const voiceEnabled = !!throne && throne.voice_enabled !== false;
   const closed = verdict?.kind === "closed";
   const playerNotice = verdict?.kind === "banned" ? "banned" : props.roomIssue;
-  // A projector still shows the room when its browser could not take a player seat.
+  const canReadRoom = props.roomId === 1 || me !== null;
+  // The public court can still be shown when the projector has no player seat.
   const spectator =
     desktop &&
+    props.roomId === 1 &&
     !props.previewRanking &&
     (playerNotice === "playerCap" || playerNotice === "banned");
   const notice =
     courtStatus === "ended"
       ? "ended"
       : ((spectator ? null : playerNotice) ?? (active ? null : courtStatus));
-  const room = useRoom(props.roomId, !props.previewRanking);
+  const room = useRoom(props.roomId, !props.previewRanking && canReadRoom);
   const [menu, setMenu] = useState(false);
   const [flash, setFlash] = useState(0);
   const [sound, setSound] = useState(false);
@@ -949,7 +953,7 @@ export function VariantD(props: VariantProps) {
         inert={modalOpen}
       >
         <main className="vd-stage-photo">
-          {desktop && !props.previewRanking ? (
+          {desktop && !props.previewRanking && canReadRoom ? (
             <LiveTicker
               roomId={props.roomId}
               stage
@@ -1208,7 +1212,7 @@ function CourtStatus({
           {c.secs}
         </p>
       ) : null}
-      {notice === "ended" ? (
+      {notice === "ended" && (roomId === 1 || me || previewRanking) ? (
         <HallOfFame
           roomId={roomId}
           locale={locale}
@@ -1631,7 +1635,7 @@ function Tower(
         </section>
       ) : null}
 
-      {active ? (
+      {active && (props.roomId === 1 || props.me || props.previewRanking) ? (
         <HallOfFame
           roomId={props.roomId}
           locale={locale}
@@ -2376,7 +2380,7 @@ function CourtMenu({
         </SheetDescription>
         <RoomCodeForm t={t} />
         <Rules c={c} />
-        {open ? (
+        {open && (roomId === 1 || me || previewRanking) ? (
           <HallOfFame
             roomId={roomId}
             locale={locale}

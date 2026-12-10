@@ -17,6 +17,7 @@ export type VariantProps = {
   roomCode: string | null;
   roomIssue: RoomIssue | null;
   roomExpired: boolean;
+  status: NonNullable<Throne["status"]>;
   locale: Locale;
   setLocale: (l: Locale) => void;
   t: Strings;

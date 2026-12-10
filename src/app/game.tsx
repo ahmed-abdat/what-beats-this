@@ -127,6 +127,7 @@ function useLiveGame(
   const [feed, setFeed] = useState<Challenge[]>([]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  const canReadRoom = enabled && (roomId === 1 || me !== null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -135,7 +136,7 @@ function useLiveGame(
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!canReadRoom) return;
     let receivedThroneUpdate = false;
     let feedRev: number | undefined;
     let disposed = false;
@@ -240,7 +241,7 @@ function useLiveGame(
       disposed = true;
       supabase.removeChannel(channel);
     };
-  }, [enabled, roomId]);
+  }, [canReadRoom, roomId]);
 
   useEffect(() => {
     if (!enabled || joinError) return;
