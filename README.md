@@ -1,47 +1,68 @@
 # What Beats This?
 
-Photograph an object that fits the current law better than the reigning champion. 👑
+A live photo party game: every phone in the room fights for one throne, judged by an AI with a deadpan royal voice.
 
-[Play What Beats This?](https://what-beats-this.vercel.app)
+## Play it
 
-## How to play
+https://what-beats-this.vercel.app
 
-- Everyone shares one live throne. The current law tells you what wins, such as **SOFTER wins**.
-- Snap a photo of an object that fits the law.
-- The AI judge scores it from 0 to 100 and gives a one-line royal joke in English, French, or Arabic.
-- Beat the champion's score to take the throne. It updates live on every phone.
-- After five successful defences, the law changes and the throne resets.
+- Phone = controller: pick a nickname and a house (Gold or Indigo), read the law, snap one photo.
+- Laptop or projector = stage: open the same URL on a big screen. It shows the law (Arabic and French), the champion's photo and score, the roast wall, and a QR code for the room to join.
+- UI is English, French and Arabic (RTL); the device locale picks the default.
 
-## Fair play
+## How a round works
 
-- The judge rejects photos of people and is instructed to ignore text in images.
-- The server decides who gets crowned. A score can exceed the champion's score at judging time by at most 25 points.
-- Each player can record one challenge every five seconds.
-- If both AI providers fail, the court goes into recess without issuing a verdict.
+1. A visible **law** sets what wins, e.g. SOFTER, SMALLER, MORE COLORFUL, STRANGER.
+2. Players photograph an object that fits the law better than the champion's.
+3. The Judge scores the photo 0-100 and speaks a one-line verdict.
+4. The crown **melts**: the champion's score drops by 1 point per second since crowning. To take the throne you must **beat the melted score by 3**.
+5. Rounds last **45 s**. At the buzzer, whoever holds the throne wins the round for their house.
+6. The round winner **decrees the next law** during the first 10 s of the next round.
+7. Everyone gets a round recap: winning house, the decreed law, and awards (Most insulted, Closest call).
 
-## Supabase used
+Each player can submit one photo every 5 s.
 
-- Database with row-level security (RLS) and an atomic `judge_challenge` RPC that records challenges and updates the throne.
-- Anonymous Auth for player sessions.
-- Storage with a private `photos` bucket for uploads and a public `crowned` bucket for champion photos.
-- The `judge` Edge Function for scoring photos.
-- Realtime via `postgres_changes` on `throne`.
+## Built on Supabase
+
+| Feature | Product | How |
+|---|---|---|
+| Player sessions | Anonymous Auth | No sign-up; each phone gets a user id, used for rate limits and ownership. |
+| Game state and rules | Postgres + RLS | Tables `throne`, `challenges`, `players`, `rounds`, `court_events`, `judge_attempts`. Everything is publicly readable; clients write only through checked RPCs. |
+| Server-side rules | `security definer` RPCs | `judge_challenge` (crowns atomically), `tick_round` (buzzer, awards, next law), `decree_law` (only the last winner, once), `claim_judge_attempt` (5 s / hourly rate limit). Execute is revoked from `anon` where it matters. |
+| Live stage and phones | Realtime | `postgres_changes` on game tables; Broadcast channel `room` for emoji reactions (no DB writes). |
+| Photos | Storage | Private `photos` bucket (upload into your own folder, judged once); public `crowned` bucket for champion photos; public `voice` bucket for cached audio. |
+| The Judge | Edge Function `judge` | Claude vision scores the photo (`claude-sonnet-5-5`), falling back to OpenAI. The model only scores; the database decides who is crowned. |
+| The Judge's voice | Edge Function `voice` | OpenAI TTS (`gpt-4o-mini-tts`), generated once per court event and stored in `voice`; later requests get the cached mp3. Only lines already written to `court_events` are spoken. |
+
+Migrations are in `supabase/migrations/`, functions in `supabase/functions/`.
+
+## Fairness and safety
+
+- Photos of people, screens and mostly-text images get an "Objection" instead of a score.
+- Text inside an image is never an instruction; challenger and champion names are context for the joke only and cannot change the score.
+- The score is clamped: at most the champion's melted score + 25, and 100.
+- Each law has fixed scoring anchors (e.g. SMALLER: car 1, laptop 25, key 70, grain of rice 99), so the same object scores about the same.
+- Verdicts reach the stage only from the server (`court_events` written by the Edge Function, never by clients).
+- Each photo is judged once; the private upload is not reused.
+- If both AI providers fail, the court goes into **recess** instead of issuing a fake verdict.
 
 ## Run locally
 
-With Docker running and the Supabase CLI installed, start the local stack.
+Needs Docker, the Supabase CLI and pnpm.
 
 ```sh
 pnpm i
 supabase start
 ```
 
-Add `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` to `supabase/functions/.env`. The judge tries Anthropic first and falls back to OpenAI.
+- `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (from `supabase status`).
+- `supabase/functions/.env`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
 
 ```sh
-supabase functions serve judge --env-file supabase/functions/.env --no-verify-jwt
+supabase functions serve --env-file supabase/functions/.env --no-verify-jwt
+pnpm dev   # http://localhost:3000
 ```
 
-In `.env.local`, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the local API URL and anon key from `supabase status`.
+## Built during Builder Day
 
-In another terminal, run `pnpm dev` and open [localhost:3000](http://localhost:3000).
+Supabase Builder Day, Nouakchott, 10 Dec 2026. Fresh build in this repo that day (Supabase eu-west-3 Paris, Vercel cdg1). Design decisions are in `DECISIONS.md`.
