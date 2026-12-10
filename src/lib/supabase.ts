@@ -84,6 +84,31 @@ export type Challenge = {
   needed?: number | null;
 };
 
+/** Best judged object of a player, from rpc("my_court"). */
+export type CourtBest = {
+  score: number;
+  label: string;
+  image_url: string | null;
+};
+
+export type CourtStats = {
+  entries: number;
+  crowns: number;
+  rounds_won: number;
+  seconds_on_throne: number;
+  best: CourtBest | null;
+};
+
+/** rpc("my_court", { p_room }): the caller's own stats, never another player's. */
+export type MyCourt = {
+  name: string;
+  house: House | null;
+  /** Current game in this room; rank is null until the player has an entry. */
+  game: (CourtStats & { rank: number | null; players: number }) | null;
+  all_time: CourtStats;
+  house_wins: { gold: number; indigo: number };
+};
+
 export function effectiveScore(throne: Throne, nowMs: number): number {
   return Math.max(
     0,

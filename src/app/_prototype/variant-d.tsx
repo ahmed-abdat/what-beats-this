@@ -4,6 +4,7 @@
 
 import {
   Check,
+  ChevronRight,
   Crown,
   Droplet,
   Images,
@@ -64,7 +65,15 @@ import {
   useRoom,
 } from "@/lib/room";
 import { roomPath } from "@/lib/room-code";
-import type { Challenge, House, Player, Throne } from "@/lib/supabase";
+import {
+  type Challenge,
+  type CourtBest,
+  type House,
+  type MyCourt,
+  type Player,
+  supabase,
+  type Throne,
+} from "@/lib/supabase";
 import type { RoomIssue, VariantProps } from "./contract";
 
 const mono = JetBrains_Mono({
@@ -149,6 +158,23 @@ const COPY = {
     shareCrown: (l: string, n: number) =>
       `I took the throne with ${l} (${n}). What beats this?`,
     vote: "Enjoyed the court? Vote for What Beats This on Builder Day",
+    myCourt: "My court",
+    thisGame: "This game",
+    crowns: "Crowns",
+    onThrone: "On the throne",
+    roundsWon: "Rounds won",
+    entries: "Entries",
+    rankOf: (r: number, n: number) => `#${r} of ${n}`,
+    unranked: "Unranked",
+    bestObject: "Best object",
+    allTime: "All time",
+    houseScore: "House score",
+    yourHouse: "Your house",
+    hm: (h: number, m: number) => `${h}h ${m}m`,
+    noEntries: "No entries yet",
+    courtError: "The clerk couldn't find your file.",
+    retry: "Try again",
+    onThisPhone: "Your record lives on this phone. No account needed.",
   },
   fr: {
     round: "Manche",
@@ -205,6 +231,23 @@ const COPY = {
     shareCrown: (l: string, n: number) =>
       `J'ai pris le trône avec ${l} (${n}). Qui bat ça ?`,
     vote: "La cour t'a plu ? Vote pour What Beats This au Builder Day",
+    myCourt: "Ma cour",
+    thisGame: "Cette partie",
+    crowns: "Couronnes",
+    onThrone: "Sur le trône",
+    roundsWon: "Manches gagnées",
+    entries: "Photos jugées",
+    rankOf: (r: number, n: number) => `${r}${r === 1 ? "er" : "e"} sur ${n}`,
+    unranked: "Pas encore classé",
+    bestObject: "Meilleur objet",
+    allTime: "Depuis le début",
+    houseScore: "Score des maisons",
+    yourHouse: "Ta maison",
+    hm: (h: number, m: number) => `${h} h ${String(m).padStart(2, "0")}`,
+    noEntries: "Aucune photo pour l'instant",
+    courtError: "Le greffier ne trouve pas ton dossier.",
+    retry: "Réessayer",
+    onThisPhone: "Ton dossier reste sur ce téléphone, sans compte.",
   },
   ar: {
     round: "الجولة",
@@ -260,6 +303,23 @@ const COPY = {
     shareCrown: (l: string, n: number) =>
       `أخذت العرش بـ «${l}» (${n}). من يتفوق على هذا؟`,
     vote: "أعجبتك المحكمة؟ صوّت لـ What Beats This في Builder Day",
+    myCourt: "محكمتي",
+    thisGame: "هذه اللعبة",
+    crowns: "التيجان",
+    onThrone: "على العرش",
+    roundsWon: "جولات فزت بها",
+    entries: "صور محكومة",
+    rankOf: (r: number, n: number) => `المركز ${r} من ${n}`,
+    unranked: "بلا ترتيب بعد",
+    bestObject: "أفضل غرض",
+    allTime: "منذ البداية",
+    houseScore: "نتيجة البيوت",
+    yourHouse: "بيتك",
+    hm: (h: number, m: number) => `${h} س ${m} د`,
+    noEntries: "لا صور بعد",
+    courtError: "لم يجد الكاتب ملفّك.",
+    retry: "حاول مجددًا",
+    onThisPhone: "سجلّك محفوظ على هذا الهاتف، بلا حساب.",
   },
 } as const;
 type Copy = (typeof COPY)[Locale];
@@ -434,7 +494,16 @@ function Crest({ house }: { house: House }) {
   );
 }
 
-function NamePlate({ me, c }: { me: VariantProps["me"]; c: Copy }) {
+function NamePlate({
+  me,
+  c,
+  onOpen,
+}: {
+  me: VariantProps["me"];
+  c: Copy;
+  /** Makes the plate the entry to "My court". */
+  onOpen?: () => void;
+}) {
   if (!me)
     return (
       <output className="vd-plate" aria-busy="true">
@@ -442,17 +511,32 @@ function NamePlate({ me, c }: { me: VariantProps["me"]; c: Copy }) {
         <span className="vd-skel vd-skel-name" aria-hidden="true" />
       </output>
     );
+  const Tag = onOpen ? "button" : "div";
   return (
-    <div
+    <Tag
+      {...(onOpen
+        ? {
+            type: "button" as const,
+            onClick: onOpen,
+            "aria-haspopup": "dialog" as const,
+          }
+        : {})}
       className="vd-plate"
+      data-open={onOpen ? true : undefined}
       style={{ "--h": houseColor(me.house) } as CSSProperties}
     >
       <Crest house={me.house} />
-      <p className="vd-plate-name">
+      <span className="vd-plate-name">
         <bdi>{me.name}</bdi>
-      </p>
+      </span>
       <span className="vd-plate-house">{c.houseOf(c.house[me.house])}</span>
-    </div>
+      {onOpen ? (
+        <span className="vd-plate-go">
+          {c.myCourt}
+          <ChevronRight className="vd-chev size-4" aria-hidden />
+        </span>
+      ) : null}
+    </Tag>
   );
 }
 
@@ -678,6 +762,7 @@ export function VariantD(props: VariantProps) {
       : ((spectator ? null : playerNotice) ?? (active ? null : courtStatus));
   const room = useRoom(props.roomId, !props.previewRanking && canReadRoom);
   const [menu, setMenu] = useState(false);
+  const [court, setCourt] = useState(false);
   const [flash, setFlash] = useState(0);
   // Each press closes the shutter's iris once; 0 = never pressed, no animation.
   const [shot, setShot] = useState(0);
@@ -886,7 +971,20 @@ export function VariantD(props: VariantProps) {
               }
             />
             <div className="vd-record-meta">
-              {me ? <HouseTag house={me.house} label={me.name} /> : null}
+              {me ? (
+                <button
+                  type="button"
+                  className="vd-tag vd-tag-btn"
+                  style={{ "--h": houseColor(me.house) } as CSSProperties}
+                  onClick={() => setCourt(true)}
+                  aria-haspopup="dialog"
+                >
+                  <i aria-hidden="true" />
+                  <bdi>{me.name}</bdi>
+                  <span className="sr-only">{`, ${c.myCourt}`}</span>
+                  <ChevronRight className="vd-chev size-4" aria-hidden />
+                </button>
+              ) : null}
               {throne ? (
                 <span className="vd-tally vd-num">
                   <i style={{ background: GOLD }} />
@@ -1133,7 +1231,32 @@ export function VariantD(props: VariantProps) {
         law={law}
         rounds={props.rounds}
         previewRanking={props.previewRanking}
+        onOpenCourt={() => {
+          setMenu(false);
+          setCourt(true);
+        }}
       />
+      {me && props.roomIssue !== "wrongRoom" ? (
+        <CourtSheet
+          open={court}
+          onOpenChange={setCourt}
+          c={c}
+          t={t}
+          me={me}
+          roomId={props.roomId}
+          saveName={saveName}
+          locale={locale}
+          rtl={rtl}
+          law={law}
+          ownVerdict={verdict?.kind === "verdict" ? verdict : null}
+          preview={props.previewCourt}
+          canSnap={props.canSnap && !closed && phase !== "judging"}
+          onSnap={() => {
+            setCourt(false);
+            onSnap();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -2362,9 +2485,11 @@ function CourtMenu({
   rounds,
   previewRanking,
   roomId,
+  onOpenCourt,
 }: {
   open: boolean;
   roomId: number;
+  onOpenCourt: () => void;
   onOpenChange: (o: boolean) => void;
   c: Copy;
   t: T;
@@ -2408,7 +2533,7 @@ function CourtMenu({
           />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <NamePlate me={me} c={c} />
+            <NamePlate me={me} c={c} onOpen={me ? onOpenCourt : undefined} />
             {me ? (
               <button
                 type="button"
@@ -2468,6 +2593,286 @@ function CourtMenu({
         <a className="vd-vote" href={VOTE_URL} target="_blank" rel="noreferrer">
           {c.vote}
         </a>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/* ---------- my court ---------- */
+/** m:ss under an hour, then "1 h 10 m" in the locale's units. */
+function throneTime(s: number, c: Copy) {
+  const secs = Math.max(0, Math.round(s));
+  if (secs < 3600)
+    return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  return c.hm(Math.floor(secs / 3600), Math.floor((secs % 3600) / 60));
+}
+
+/** The caller's own stats; refetched on open and after their own verdict. */
+function useMyCourt(
+  roomId: number,
+  open: boolean,
+  refreshKey: object | null,
+  preview: MyCourt | undefined,
+) {
+  const [data, setData] = useState<MyCourt | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey and attempt are refetch triggers
+  useEffect(() => {
+    if (!open || preview) return;
+    let live = true;
+    setFailed(false);
+    supabase.rpc("my_court", { p_room: roomId }).then(({ data, error }) => {
+      if (!live) return;
+      if (error || !data) setFailed(true);
+      else setData(data as MyCourt);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, preview, roomId, refreshKey, attempt]);
+  return {
+    court: preview ?? data,
+    failed: !preview && failed,
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+function BestObject({ best, c }: { best: CourtBest; c: Copy }) {
+  // A missing or expired photo falls back to the Judge's mark.
+  const [broken, setBroken] = useState<string | null>(null);
+  return (
+    <figure className="vd-best">
+      <div className="vd-best-img">
+        {best.image_url && broken !== best.image_url ? (
+          // biome-ignore lint/performance/noImgElement: storage URL
+          <img
+            src={best.image_url}
+            alt=""
+            onError={() => setBroken(best.image_url)}
+          />
+        ) : (
+          <LogoMark className="vd-best-mark" />
+        )}
+      </div>
+      <figcaption className="min-w-0 flex-1">
+        <span className="vd-h">{c.bestObject}</span>
+        <span className="vd-best-l">
+          <bdi>{best.label}</bdi>
+        </span>
+      </figcaption>
+      <b className="vd-best-n vd-num">{best.score}</b>
+    </figure>
+  );
+}
+
+function CourtSheet({
+  open,
+  onOpenChange,
+  c,
+  t,
+  me,
+  roomId,
+  saveName,
+  locale,
+  rtl,
+  law,
+  ownVerdict,
+  preview,
+  canSnap,
+  onSnap,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  c: Copy;
+  t: T;
+  me: Player;
+  roomId: number;
+  saveName: VariantProps["saveName"];
+  locale: Locale;
+  rtl: boolean;
+  law: string;
+  ownVerdict: object | null;
+  preview: MyCourt | undefined;
+  canSnap: boolean;
+  onSnap: () => void;
+}) {
+  const { court, failed, retry } = useMyCourt(
+    roomId,
+    open,
+    ownVerdict,
+    preview,
+  );
+  const [editing, setEditing] = useState(false);
+  const stopEditing = () => setEditing(false);
+  const game = court?.game;
+  const all = court?.all_time;
+  const fresh = !!game && game.entries === 0;
+  const wins = court?.house_wins;
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) stopEditing();
+        onOpenChange(nextOpen);
+      }}
+    >
+      <SheetContent
+        side="bottom"
+        dir={rtl ? "rtl" : "ltr"}
+        lang={locale}
+        className={`${FONTS} vd-sheet vd-menu vd-court`}
+      >
+        <SheetTitle className="vd-h vd-court-title">{c.myCourt}</SheetTitle>
+        {editing ? (
+          <NameEditor
+            key={me.id}
+            me={me}
+            c={c}
+            t={t}
+            submitLabel={t.saveName}
+            saveName={saveName}
+            onSaved={stopEditing}
+            onCancel={stopEditing}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <NamePlate me={me} c={c} />
+            <button
+              type="button"
+              className="vd-btn-ghost"
+              onClick={() => setEditing(true)}
+            >
+              {t.changeName}
+            </button>
+          </div>
+        )}
+
+        {failed && !court ? (
+          <div className="vd-court-error" role="alert">
+            <p>{c.courtError}</p>
+            <button type="button" className="vd-btn-ghost" onClick={retry}>
+              {c.retry}
+            </button>
+          </div>
+        ) : !game || !all || !wins ? (
+          <output className="vd-court-skel" aria-busy="true">
+            <span className="sr-only">{c.loading}</span>
+            <span className="vd-skel w-1/3" aria-hidden="true" />
+            <span className="vd-skel vd-skel-stat" aria-hidden="true" />
+            <span className="vd-skel vd-skel-row" aria-hidden="true" />
+          </output>
+        ) : (
+          <div className="vd-court-body">
+            <section className="vd-court-game">
+              <div className="vd-court-head">
+                <h3 className="vd-h">{c.thisGame}</h3>
+                {!fresh ? (
+                  <span className="vd-rank vd-num">
+                    {game.rank ? c.rankOf(game.rank, game.players) : c.unranked}
+                  </span>
+                ) : null}
+              </div>
+              {fresh ? (
+                <div className="vd-court-empty">
+                  <p className="vd-court-empty-t">{c.noEntries}</p>
+                  {law ? (
+                    <button
+                      type="button"
+                      className="vd-btn"
+                      onClick={onSnap}
+                      disabled={!canSnap}
+                    >
+                      {t.snapSomething} <bdi>{law}</bdi>
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <dl className="vd-court-big">
+                    <div>
+                      <dt>{c.crowns}</dt>
+                      <dd className="vd-num">
+                        <Crown className="vd-court-crown" aria-hidden />
+                        {game.crowns}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{c.onThrone}</dt>
+                      <dd className="vd-num">
+                        <bdi>{throneTime(game.seconds_on_throne, c)}</bdi>
+                      </dd>
+                    </div>
+                  </dl>
+                  <dl className="vd-court-small">
+                    <div>
+                      <dt>{c.roundsWon}</dt>
+                      <dd className="vd-num">{game.rounds_won}</dd>
+                    </div>
+                    <div>
+                      <dt>{c.entries}</dt>
+                      <dd className="vd-num">{game.entries}</dd>
+                    </div>
+                  </dl>
+                  {game.best ? <BestObject best={game.best} c={c} /> : null}
+                </>
+              )}
+            </section>
+
+            {all.entries > 0 ? (
+              <section className="vd-court-all">
+                <h3 className="vd-h">{c.allTime}</h3>
+                <dl className="vd-court-row">
+                  <div>
+                    <dt>{c.crowns}</dt>
+                    <dd className="vd-num">{all.crowns}</dd>
+                  </div>
+                  <div>
+                    <dt>{c.onThrone}</dt>
+                    <dd className="vd-num">
+                      <bdi>{throneTime(all.seconds_on_throne, c)}</bdi>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{c.roundsWon}</dt>
+                    <dd className="vd-num">{all.rounds_won}</dd>
+                  </div>
+                  <div>
+                    <dt>{c.entries}</dt>
+                    <dd className="vd-num">{all.entries}</dd>
+                  </div>
+                </dl>
+              </section>
+            ) : null}
+
+            <section className="vd-court-houses">
+              <h3 className="vd-h">{c.houseScore}</h3>
+              <div className="vd-court-tally">
+                {(["gold", "indigo"] as const).map((h) => (
+                  <div
+                    key={h}
+                    className="vd-court-house"
+                    data-mine={h === me.house || undefined}
+                    style={{ "--h": houseColor(h) } as CSSProperties}
+                  >
+                    <span className="vd-court-house-n">
+                      <i aria-hidden="true" />
+                      {c.house[h]}
+                      {h === me.house ? (
+                        <span className="vd-court-yours">{c.yourHouse}</span>
+                      ) : null}
+                    </span>
+                    <b className="vd-num">{wins[h]}</b>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+        {/* "Save my profile" (email link) lands next to this line later. */}
+        <SheetDescription className="vd-mini vd-court-foot">
+          {c.onThisPhone}
+        </SheetDescription>
       </SheetContent>
     </Sheet>
   );
@@ -2742,6 +3147,59 @@ const CSS = `
 .vd-intro-title{ margin:0; font-size:28px; font-weight:600; line-height:1.15; }
 .vd-intro-law{ color:var(--gold); font-weight:600; }
 .vd-menu .vd-plate{ padding:0; border:0; }
+.vd-menu button.vd-plate{ text-align:start; border-radius:12px; padding:6px 8px; margin:-6px -8px; transition:background-color 160ms ease, transform 160ms var(--ease-out); }
+button.vd-plate:hover{ background:var(--ink-3); }
+button.vd-plate:active{ transform:scale(.98); }
+.vd-plate-go{ flex-basis:100%; display:inline-flex; align-items:center; gap:2px; font-size:14px; color:var(--dim); }
+.vd-chev{ flex:none; opacity:.7; }
+[dir=rtl] .vd-chev{ transform:scaleX(-1); }
+.vd-tag-btn{ cursor:pointer; padding-inline-end:8px; transition:background-color 160ms ease, transform 160ms var(--ease-out); }
+.vd-tag-btn:hover{ background:var(--ink-3); }
+.vd-tag-btn:active{ transform:scale(.97); }
+
+/* my court */
+.vd-court-title{ margin:0 !important; font-family:var(--sans) !important; font-size:13px !important; font-weight:500 !important; color:var(--dim) !important; }
+.vd-court-body{ display:flex; flex-direction:column; gap:22px; animation:vd-rise 360ms var(--ease-out) both; }
+.vd-court-head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.vd-court-head .vd-h{ margin:0; }
+.vd-rank{ font-size:15px; color:var(--gold); }
+.vd-court-game{ display:flex; flex-direction:column; gap:14px; padding-top:18px; border-top:1px solid var(--line); }
+.vd-court-big{ margin:0; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.vd-court-big > div, .vd-court-small > div{ display:flex; flex-direction:column; gap:2px; min-inline-size:0; }
+.vd-court-big dt, .vd-court-small dt, .vd-court-row dt{ font-size:13px; color:var(--dim); }
+.vd-court-big dd{ margin:0; display:flex; align-items:center; gap:8px; font-size:44px; line-height:1.05; color:var(--cream); letter-spacing:-.02em; }
+.vd-court-crown{ width:28px; height:28px; color:var(--gold); flex:none; }
+.vd-court-small{ margin:0; display:grid; grid-template-columns:1fr 1fr; gap:12px; padding-block:12px; border-block:1px solid var(--line); }
+.vd-court-small > div{ flex-direction:row; align-items:baseline; justify-content:flex-start; gap:10px; }
+.vd-court-small dd{ margin:0; font-size:20px; color:var(--cream); }
+.vd-best{ margin:0; display:flex; align-items:center; gap:14px; }
+.vd-best-img{ flex:none; width:72px; height:72px; border-radius:12px; overflow:hidden; display:grid; place-items:center; background:var(--ink-3); box-shadow:inset 0 0 0 1px var(--line); }
+.vd-best-img img{ width:100%; height:100%; object-fit:cover; }
+.vd-best-mark{ width:34px; height:34px; color:rgba(246,239,224,.22); }
+.vd-best figcaption{ display:flex; flex-direction:column; gap:2px; }
+.vd-best .vd-h{ margin:0; }
+.vd-best-l{ font-size:18px; font-weight:600; line-height:1.25; overflow-wrap:anywhere; }
+.vd-best-n{ font-size:28px; color:var(--gold); }
+.vd-court-all, .vd-court-houses{ display:flex; flex-direction:column; }
+.vd-court-row{ margin:0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px 16px; }
+.vd-court-row > div{ display:flex; flex-direction:column-reverse; justify-content:flex-end; gap:2px; min-inline-size:0; }
+.vd-court-row dd{ margin:0; font-size:17px; color:var(--cream); white-space:nowrap; }
+.vd-court-row dt{ font-size:12px; line-height:1.25; }
+.vd-court-tally{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.vd-court-house{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 14px; border-radius:12px; background:var(--ink-3); }
+.vd-court-house[data-mine]{ box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--h) 60%, transparent); background:color-mix(in oklab, var(--h) 12%, var(--ink-3)); }
+.vd-court-house-n{ display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; font-size:15px; min-inline-size:0; }
+.vd-court-house-n i{ width:8px; height:8px; border-radius:50%; background:var(--h); flex:none; }
+.vd-court-yours{ flex-basis:100%; font-size:12px; color:var(--dim); }
+.vd-court-house b{ font-size:24px; font-weight:500; color:var(--cream); }
+.vd-court-empty{ display:flex; flex-direction:column; align-items:flex-start; gap:14px; }
+.vd-court-empty-t{ margin:0; font-size:22px; font-weight:600; color:var(--cream); }
+.vd-court-empty .vd-btn{ max-width:100%; height:auto; min-height:48px; padding-block:10px; text-align:start; }
+.vd-court-error{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding-top:18px; border-top:1px solid var(--line); }
+.vd-court-error p{ margin:0; font-size:16px; }
+.vd-court-skel{ display:flex; flex-direction:column; gap:14px; padding-top:18px; border-top:1px solid var(--line); }
+.vd-skel-stat{ height:48px; width:70%; border-radius:10px; }
+.vd-court-foot{ margin-top:4px; }
 .vd-menu .vd-plate-name{ min-inline-size:0; overflow-wrap:anywhere; }
 .vd-name-editor{ display:grid; gap:8px; font-size:15px; }
 .vd-name-editor .vd-name-input{ min-block-size:44px; border:1px solid var(--line); border-radius:10px; background:var(--ink-3); padding-inline:12px; color:var(--cream); caret-color:var(--gold); font-size:16px; }

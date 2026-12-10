@@ -1,7 +1,14 @@
 // PROTOTYPE: shared contract for the ?variant= UI prototypes on "/". Throw away the losers.
 import type { HallOfFameRow } from "@/components/hall-of-fame";
 import type { Locale, Strings } from "@/lib/i18n";
-import type { Challenge, Player, Round, Throne, Verdict } from "@/lib/supabase";
+import type {
+  Challenge,
+  MyCourt,
+  Player,
+  Round,
+  Throne,
+  Verdict,
+} from "@/lib/supabase";
 
 export type Phase = "idle" | "judging" | "result";
 
@@ -48,6 +55,8 @@ export type VariantProps = {
   rounds: Round[];
   /** Local ranking for a preview. Its presence disables live room requests. */
   previewRanking?: HallOfFameRow[];
+  /** Fixture for the "My court" sheet; set together with previewRanking. */
+  previewCourt?: MyCourt;
   /** First visit: show the intro (rules + your house/nickname reveal). */
   intro: boolean;
   dismissIntro: () => void;

@@ -1,7 +1,7 @@
 // PROTOTYPE: ?state= previews so every variant can be judged in every state without playing.
 
 import type { HallOfFameRow } from "@/components/hall-of-fame";
-import type { Challenge, Round, Throne } from "@/lib/supabase";
+import type { Challenge, MyCourt, Round, Throne } from "@/lib/supabase";
 import type { VariantProps } from "./contract";
 
 export const PREVIEW_STATES = [
@@ -29,6 +29,8 @@ export const PREVIEW_STATES = [
   "closed",
   "banned",
   "buzzer",
+  "profile",
+  "profile-empty",
 ] as const;
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
@@ -142,6 +144,36 @@ const RANKING: HallOfFameRow[] = [
   },
 ];
 
+const COURT: MyCourt = {
+  name: "Earl Noodle",
+  house: "indigo",
+  game: {
+    entries: 9,
+    crowns: 3,
+    rounds_won: 1,
+    seconds_on_throne: 134,
+    best: { score: 88, label: "Cotton ball", image_url: "/proto-feather.jpg" },
+    rank: 3,
+    players: 14,
+  },
+  all_time: {
+    entries: 31,
+    crowns: 7,
+    rounds_won: 2,
+    seconds_on_throne: 4_210,
+    best: { score: 91, label: "Lamb's wool slipper", image_url: null },
+  },
+  house_wins: { gold: 1, indigo: 2 },
+};
+
+const NO_STATS = {
+  entries: 0,
+  crowns: 0,
+  rounds_won: 0,
+  seconds_on_throne: 0,
+  best: null,
+};
+
 export function mockProps(
   base: VariantProps,
   state: string,
@@ -168,6 +200,7 @@ export function mockProps(
     feed: FEED,
     rounds: ROUNDS,
     previewRanking: RANKING,
+    previewCourt: { ...COURT, name: previewName ?? COURT.name },
     roomIssue: null,
     roomExpired: false,
     canSnap: true,
@@ -322,6 +355,17 @@ export function mockProps(
       return { ...p, phase: "result", verdict: { kind: state } };
     case "buzzer":
       return { ...p, secondsLeft: 0, buzzer: true };
+    case "profile-empty":
+      return {
+        ...p,
+        previewCourt: {
+          name: previewName ?? COURT.name,
+          house: "indigo",
+          game: { ...NO_STATS, rank: null, players: 14 },
+          all_time: NO_STATS,
+          house_wins: { gold: 0, indigo: 0 },
+        },
+      };
     default:
       return p;
   }
