@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { House } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 
-/** Live room events over Supabase Realtime Broadcast (no database writes). */
+/** Verdicts come only from the server (court_events table, written by the judge Edge Function). */
 export type RoomVerdict = {
   kind: "verdict" | "rejected";
   label?: string;
@@ -24,6 +24,16 @@ export type Reaction = {
   at: number;
 };
 
+function cleanReaction(p: unknown): Reaction | null {
+  const r = p as Partial<Reaction> | null;
+  if (!r || (r.type !== "hail" && r.type !== "boo")) return null;
+  const x =
+    typeof r.x === "number" && r.x >= 0 && r.x <= 1 ? r.x : Math.random();
+  const house =
+    r.house === "gold" || r.house === "indigo" ? r.house : undefined;
+  return { id: crypto.randomUUID(), type: r.type, house, x, at: Date.now() };
+}
+
 export function useRoom() {
   const channel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -34,13 +44,32 @@ export function useRoom() {
       config: { broadcast: { self: true } },
     });
     ch.on("broadcast", { event: "react" }, ({ payload }) => {
-      const r = payload as Reaction;
+      const r = cleanReaction(payload);
+      if (!r) return;
       setReactions((list) =>
         [...list.filter((x) => Date.now() - x.at < 3000), r].slice(-60),
       );
     })
-      .on("broadcast", { event: "verdict" }, ({ payload }) =>
-        setLastVerdict(payload as RoomVerdict),
+      // Trusted source: only the judge function can insert court events.
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "court_events" },
+        ({ new: row }) => {
+          const e = row as Record<string, unknown>;
+          if (e.kind !== "verdict" && e.kind !== "rejected") return;
+          setLastVerdict({
+            kind: e.kind,
+            label:
+              typeof e.label === "string" ? e.label.slice(0, 40) : undefined,
+            score: typeof e.score === "number" ? e.score : undefined,
+            joke: typeof e.joke === "string" ? e.joke.slice(0, 160) : "",
+            name: typeof e.name === "string" ? e.name.slice(0, 40) : undefined,
+            house:
+              e.house === "gold" || e.house === "indigo" ? e.house : undefined,
+            crowned: e.crowned === true,
+            at: Date.now(),
+          });
+        },
       )
       .subscribe();
     channel.current = ch;
@@ -73,12 +102,6 @@ export function useRoom() {
           x: Math.random(),
           at: Date.now(),
         },
-      }),
-    announce: (v: Omit<RoomVerdict, "at">) =>
-      channel.current?.send({
-        type: "broadcast",
-        event: "verdict",
-        payload: { ...v, at: Date.now() },
       }),
   };
 }
