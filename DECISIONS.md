@@ -1,0 +1,6 @@
+# Decisions
+
+- 2026-12-10: Fresh build in this repo during Builder Day; the pre-event crown repo is reference for the idea only, no code copied. Why: event rules require work done today.
+- 2026-12-10: Supabase eu-west-3 Paris, Vercel functions cdg1. Why: closest to Nouakchott.
+- 2026-12-10: Rules v2 in full (artifact "Game rules decision", option A): visible laws only, 45 s rounds, melting crown, beat by 3, nickname + house, holder at buzzer wins, stage roast wall, 8 s cooldown. Why: Fable + Codex critiques agreed v1 pacing breaks with a room of phones.
+- 2026-12-10: Phone and desktop get different designs: phone = camera controller, desktop/projector = stage screen.
