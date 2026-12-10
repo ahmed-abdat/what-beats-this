@@ -723,7 +723,7 @@ export function VariantD(props: VariantProps) {
 
   // Phones buzz at 10 and 5; the stage ticks the last 10 s.
   useEffect(() => {
-    if (!active || secondsLeft === null || props.intro) return;
+    if (!active || secondsLeft === null || (props.intro && !desktop)) return;
     if (!desktop && (secondsLeft === 10 || secondsLeft === 5)) buzz(30);
     if (desktop && sound && secondsLeft > 0 && secondsLeft <= 10) sfx.tick();
   }, [active, secondsLeft, desktop, sound, props.intro]);
@@ -769,9 +769,10 @@ export function VariantD(props: VariantProps) {
   };
   const onReact = (type: Reaction["type"]) => room.react(type, me?.house);
   // An open modal (intro, crowned takeover) makes the game behind it inert.
+  // The stage (desktop/projector) never shows the intro: it is the phone's name and rules card.
+  const showIntro = !!props.intro && !notice && !desktop;
   const modalOpen =
-    (active && crowned && verdict?.kind === "verdict") ||
-    (!!props.intro && !notice);
+    (active && crowned && verdict?.kind === "verdict") || showIntro;
 
   return (
     <div
@@ -1024,7 +1025,7 @@ export function VariantD(props: VariantProps) {
       {buzzer && throne ? (
         <Buzzer throne={throne} house={champHouse} c={c} />
       ) : null}
-      {props.intro && !notice ? (
+      {showIntro ? (
         <Intro
           {...props}
           c={c}
