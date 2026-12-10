@@ -57,7 +57,8 @@ const GOLD = "#E8B94A";
 const INDIGO = "#5B5BD6";
 const OXBLOOD = "#6B1424";
 const ROUND_S = 45;
-const VOTE_URL = "https://supabase.com/builderday/city/nouakchott/p/what-beats-this";
+const VOTE_URL =
+  "https://supabase.com/builderday/city/nouakchott/p/what-beats-this";
 const houseColor = (h: House | null | undefined) =>
   h === "indigo" ? INDIGO : GOLD;
 
@@ -70,6 +71,7 @@ const COPY = {
     anyObject: "Any object takes it",
     emptyLine: "The first real object takes the throne",
     melting: "melts 1 pt/s",
+    jester: "Court Jester",
     house: { gold: "Gold", indigo: "Indigo" },
     houseOf: (h: string) => `House ${h}`,
     newChampion: "New champion",
@@ -118,6 +120,7 @@ const COPY = {
     anyObject: "Tout objet le prend",
     emptyLine: "Le premier vrai objet prend le trône",
     melting: "fond de 1 pt/s",
+    jester: "Bouffon de la cour",
     house: { gold: "Or", indigo: "Indigo" },
     houseOf: (h: string) => `Maison ${h}`,
     newChampion: "Nouveau champion",
@@ -167,6 +170,7 @@ const COPY = {
     anyObject: "أي غرض يأخذه",
     emptyLine: "أول غرض حقيقي يأخذ العرش",
     melting: "يذوب نقطة كل ثانية",
+    jester: "مهرّج البلاط",
     house: { gold: "الذهب", indigo: "النيل" },
     houseOf: (h: string) => `بيت ${h}`,
     newChampion: "بطل جديد",
@@ -395,6 +399,20 @@ function NamePlate({ me, c }: { me: VariantProps["me"]; c: Copy }) {
       <span className="vd-plate-house">{c.houseOf(c.house[me.house])}</span>
     </div>
   );
+}
+
+const JESTER = "The Jester";
+
+/** The AI rival has no house: a neutral tag that reads "Court Jester". */
+function ChampTag({ house, name, c }: { house: House; name: string; c: Copy }) {
+  if (name === JESTER)
+    return (
+      <span className="vd-tag" data-jester="true">
+        <i aria-hidden="true" />
+        <bdi>{c.jester}</bdi>
+      </span>
+    );
+  return <HouseTag house={house} label={name} />;
 }
 
 function HouseTag({ house, label }: { house: House; label: string }) {
@@ -812,9 +830,10 @@ export function VariantD(props: VariantProps) {
                 ) : (
                   <>
                     {champHouse && throne?.champion_name ? (
-                      <HouseTag
+                      <ChampTag
                         house={champHouse}
-                        label={throne.champion_name}
+                        name={throne.champion_name}
+                        c={c}
                       />
                     ) : null}
                     <p className="vd-stage-label">
@@ -1059,9 +1078,10 @@ function Champion({
     <section className="vd-champ" aria-live="polite">
       {!empty && throne?.champion_house && throne.champion_name ? (
         <div className="flex flex-wrap items-center gap-2">
-          <HouseTag
+          <ChampTag
             house={throne.champion_house}
-            label={throne.champion_name}
+            name={throne.champion_name}
+            c={c}
           />
           <span className="vd-mini vd-num">
             {throne.defences} {t.defences}
@@ -1198,6 +1218,8 @@ function Tower(
             type="button"
             className="vd-sound"
             aria-pressed={sound}
+            aria-label={sound ? c.sound : c.soundOff}
+            title={sound ? c.sound : c.soundOff}
             onClick={() => {
               const on = !sound;
               setSound(on);
@@ -1247,7 +1269,9 @@ function Tower(
 
       <section className="vd-tower-feed">
         <h2 className="vd-h">{c.record}</h2>
-        <Feed feed={feed} c={c} loading={!throne} />
+        <div className="vd-tower-scroll">
+          <Feed feed={feed} c={c} loading={!throne} />
+        </div>
       </section>
 
       <section className="vd-join">
@@ -2014,7 +2038,11 @@ const CSS = `
 .vd-bench b{ font-size:72px; font-weight:500; line-height:1; }
 .vd-bench-sub{ display:inline-flex; align-items:center; gap:6px; font-size:22px; color:var(--dim); }
 .vd-bench[data-holds=true] .vd-bench-sub{ color:var(--cream); }
-.vd-tower-feed{ flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
+.vd-tower-feed{ flex:1; min-height:0; display:flex; flex-direction:column; gap:16px; }
+.vd-tower-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; contain:paint; padding-block:8px; mask-image:linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 24px), transparent 100%); }
+.vd-benches{ flex:none; position:relative; z-index:1; }
+.vd-tower .vd-sound{ font-size:0; gap:0; flex:none; padding:0 12px; }
+.vd-tag[data-jester=true] i{ background:var(--dim); }
 .vd-tower .vd-row{ padding:10px; }
 .vd-tower .vd-row-l{ font-size:26px; }
 .vd-tower .vd-row-s{ font-size:22px; }
