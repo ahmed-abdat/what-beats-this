@@ -2165,6 +2165,21 @@ const CSS = `
 .vd-join-hint{ margin:6px 0 10px; font-size:22px; color:var(--dim); line-height:1.3; }
 .vd-tower .vd-vote{ font-size:15px; }
 @media (min-width:1024px){ .vd-void-mark{ width:240px; color:rgba(232,185,74,.07); } }
+/* Side column: the record always keeps room for rows; join block never overlaps it. */
+.vd-tower-feed{ min-height:180px; }
+.vd-join{ flex:none; }
+.vd-join-url{ white-space:nowrap; font-size:20px; }
+@media (max-height:1000px){
+  .vd-tower{ gap:18px; padding:24px 28px; }
+  .vd-bench{ padding:12px 16px; }
+  .vd-bench b{ font-size:52px; }
+  .vd-bench-name, .vd-bench-sub{ font-size:18px; }
+  .vd-qr{ width:120px; height:120px; }
+  .vd-join{ gap:16px; padding-top:14px; }
+  .vd-join-t{ font-size:22px; }
+  .vd-join-url{ font-size:17px; }
+  .vd-join-hint{ display:none; }
+}
 
 @media (prefers-reduced-motion: reduce){
   .vd *, .vd-sheet *, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
