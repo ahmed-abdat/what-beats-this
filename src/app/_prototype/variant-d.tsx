@@ -1708,7 +1708,7 @@ function CourtMenu({
 /* ---------- styles ---------- */
 const CSS = `
 .vd, .vd-sheet{
-  --ink:#0D0B08; --ink-2:#16130E; --ink-3:#201C15; --cream:#F6EFE0; --dim:rgba(246,239,224,.68);
+  --ink:#0D0B08; --ink-2:#16130E; --ink-3:#201C15; --cream:#F6EFE0; --dim:rgba(246,239,224,.8);
   --line:rgba(246,239,224,.1); --gold:${GOLD}; --indigo:${INDIGO}; --oxblood:${OXBLOOD};
   --ease-out:cubic-bezier(0.23,1,0.32,1);
   --mono:var(--vd-mono),ui-monospace,monospace;
@@ -1995,7 +1995,7 @@ const CSS = `
 .vd-join-url{ margin:4px 0 0; font-size:22px; color:var(--gold); }
 .vd-join-hint{ margin:6px 0 10px; font-size:22px; color:var(--dim); line-height:1.3; }
 .vd-tower .vd-vote{ font-size:15px; }
-@media (min-width:1024px){ .vd-void-mark{ width:240px; } }
+@media (min-width:1024px){ .vd-void-mark{ width:240px; color:rgba(232,185,74,.07); } }
 
 @media (prefers-reduced-motion: reduce){
   .vd *, .vd-sheet *, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
