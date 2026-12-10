@@ -24,12 +24,12 @@ const COPY = {
   fr: {
     title: "Tu as gagné la manche",
     sub: "Décrète la prochaine loi",
-    note: "Tout le monde suit ta règle",
+    note: "Tout le monde photographie selon ta règle",
   },
   ar: {
     title: "فزت بالجولة",
     sub: "اختر قانون الجولة القادمة",
-    note: "الجميع سيصوّر حسب قانونك",
+    note: "الجميع يصوّر حسب قانونك",
   },
 } as const;
 
@@ -111,13 +111,13 @@ const RECAP = {
     decreed: "décrète",
     worst: "Le plus moqué",
     close: "À un cheveu",
-    by: "manqué de",
+    by: "il manquait",
     wins: "gagne la manche",
   },
   ar: {
-    decreed: "يأمر بقانون",
-    worst: "الأكثر سخرية",
-    close: "كاد يفعلها",
+    decreed: "يسنّ قانونًا",
+    worst: "الأكثر إهانة",
+    close: "كاد ينجح",
     by: "ينقصه",
     wins: "يفوز بالجولة",
   },
