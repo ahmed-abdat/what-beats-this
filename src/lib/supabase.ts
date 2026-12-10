@@ -10,6 +10,8 @@ export type House = "gold" | "indigo";
 export type Throne = {
   // Older clients and preview fixtures may omit the host controls.
   status?: "lobby" | "live" | "paused" | "ended";
+  /** Bumped when a host hides an entry: refetch the feed. */
+  feed_rev?: number;
   round_seconds?: number;
   round_clock_seconds?: number;
   jesters_enabled?: boolean;

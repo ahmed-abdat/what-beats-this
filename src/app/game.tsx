@@ -91,6 +91,7 @@ function useLiveGame(locale: Locale, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let receivedThroneUpdate = false;
+    let feedRev: number | undefined;
     let disposed = false;
     supabase
       .from("throne")
@@ -98,16 +99,20 @@ function useLiveGame(locale: Locale, enabled: boolean) {
       .eq("id", 1)
       .single()
       .then(({ data }) => {
-        if (data && !disposed && !receivedThroneUpdate)
+        if (data && !disposed && !receivedThroneUpdate) {
+          feedRev ??= (data as Throne).feed_rev;
           setThrone(data as Throne);
+        }
       });
-    supabase
-      .from("challenges")
-      .select("*")
-      .eq("hidden", false)
-      .order("created_at", { ascending: false })
-      .limit(12)
-      .then(({ data }) => data && setFeed(data as Challenge[]));
+    const loadFeed = () =>
+      supabase
+        .from("challenges")
+        .select("*")
+        .eq("hidden", false)
+        .order("created_at", { ascending: false })
+        .limit(12)
+        .then(({ data }) => data && !disposed && setFeed(data as Challenge[]));
+    loadFeed();
     supabase
       .from("rounds")
       .select("*")
@@ -121,7 +126,10 @@ function useLiveGame(locale: Locale, enabled: boolean) {
         { event: "UPDATE", schema: "public", table: "throne" },
         (p) => {
           receivedThroneUpdate = true;
-          setThrone(p.new as Throne);
+          const next = p.new as Throne;
+          if (feedRev !== undefined && next.feed_rev !== feedRev) loadFeed();
+          feedRev = next.feed_rev;
+          setThrone(next);
         },
       )
       .on(
