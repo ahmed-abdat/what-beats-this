@@ -427,10 +427,9 @@ rollback to savepoint join_at_cap;
 release savepoint join_at_cap;
 
 savepoint join_moves_player;
-set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
-set local role authenticated;
-select public.host_rename_player('c1000000-0000-4000-8000-000000000001', 'Blue Mug', -11);
 set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+set local role authenticated;
+select public.set_my_name('Blue Mug', -11);
 do $$
 declare
   v_player public.players;
@@ -444,7 +443,6 @@ begin
   end if;
 end;
 $$;
-select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -12)$q$, 'name locked by host');
 do $$
 declare
   v_player public.players := public.join_room('TSTAAA');
@@ -454,9 +452,66 @@ begin
   end if;
 end;
 $$;
-select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -11)$q$, 'name locked by host');
 rollback to savepoint join_moves_player;
 release savepoint join_moves_player;
+
+savepoint room_name_lock;
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
+set local role authenticated;
+select public.host_rename_player('c1000000-0000-4000-8000-000000000001', 'Room Host Name', -11);
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -11)$q$, 'name locked by host');
+do $$
+declare
+  v_player public.players := public.join_room('TSTBBB');
+begin
+  if v_player.room_id is distinct from -12 or v_player.name = 'Room Host Name'
+    or v_player.name_locked is distinct from false
+  then
+    raise exception 'Leaving a room-host lock must generate a new name and unlock it';
+  end if;
+  if v_player.name_locked_room is not null then
+    raise exception 'Leaving a room-host lock must clear its room';
+  end if;
+  if (public.set_my_name('Renamed Mug', -12)).name is distinct from 'Renamed Mug' then
+    raise exception 'The player must be able to rename themselves in the destination room';
+  end if;
+end;
+$$;
+rollback to savepoint room_name_lock;
+release savepoint room_name_lock;
+
+savepoint global_name_lock;
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000013","role":"authenticated","is_anonymous":false}';
+set local role authenticated;
+select public.host_rename_player('c1000000-0000-4000-8000-000000000001', U&' \FF27olden  Bell ', -11);
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+do $$
+declare
+  v_player public.players := public.join_room('TSTBBB');
+begin
+  if v_player.room_id is distinct from -12 or v_player.name is distinct from 'Golden Bell'
+    or v_player.name_locked is distinct from true or v_player.name_locked_room is not null
+  then
+    raise exception 'A global host lock must keep the normalized name locked after a move';
+  end if;
+end;
+$$;
+select pg_temp.expect_error($q$select public.set_my_name('Renamed Mug', -12)$q$, 'name locked by host');
+rollback to savepoint global_name_lock;
+release savepoint global_name_lock;
+
+savepoint name_validation;
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+set local role authenticated;
+select pg_temp.expect_error($q$select public.set_my_name(U&'Blue\200B Mug', -11)$q$, 'invalid name');
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
+select pg_temp.expect_error(
+  $q$select public.host_rename_player('c1000000-0000-4000-8000-000000000001', U&'Blue\200B Mug', -11)$q$,
+  'invalid name'
+);
+rollback to savepoint name_validation;
+release savepoint name_validation;
 
 savepoint room_host_scope;
 set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
