@@ -6,6 +6,7 @@ import {
   Check,
   Crown,
   Droplet,
+  Images,
   Menu,
   Share2,
   Volume2,
@@ -109,6 +110,9 @@ const COPY = {
     objHint: "Objects only. No people, screens or text.",
     slowHint: "One photo every 8 seconds",
     snap: "Snap an object",
+    gallery: "Gallery",
+    galleryAria: "Choose a photo from your gallery",
+    sending: "Sending to the Judge…",
     back: "Back to the throne",
     winsRound: (h: string, n: number) => `House ${h} wins round ${n}`,
     noWinner: "Nobody held the throne",
@@ -161,6 +165,9 @@ const COPY = {
     objHint: "Des objets seulement, ni personnes, ni écrans, ni texte",
     slowHint: "Une photo toutes les 8 secondes",
     snap: "Photographier un objet",
+    gallery: "Galerie",
+    galleryAria: "Choisir une photo dans ta galerie",
+    sending: "Envoi au Juge…",
     back: "Retour au trône",
     winsRound: (h: string, n: number) => `La maison ${h} gagne la manche ${n}`,
     noWinner: "Personne n'a tenu le trône",
@@ -214,6 +221,9 @@ const COPY = {
     objHint: "أغراض فقط، بلا أشخاص ولا شاشات ولا نصوص",
     slowHint: "صورة كل 8 ثوانٍ",
     snap: "صوّر غرضًا",
+    gallery: "المعرض",
+    galleryAria: "اختر صورة من معرض الصور",
+    sending: "نرسل الصورة إلى القاضي…",
     back: "العودة إلى العرش",
     winsRound: (h: string, n: number) => `بيت ${h} يفوز بالجولة ${n}`,
     noWinner: "ما صمد أحد على العرش",
@@ -591,7 +601,11 @@ function readScene(p: VariantProps, c: Copy, championLine: string): Scene {
   };
   if (!p.throne) return { ...base, mood: "thinking", line: `${c.loading}…` };
   if (p.phase === "judging")
-    return { ...base, mood: "thinking", line: p.t.judging };
+    return {
+      ...base,
+      mood: "thinking",
+      line: p.sending ? c.sending : p.t.judging,
+    };
   if (v?.kind === "verdict" && v.crowned)
     return {
       ...base,
@@ -665,6 +679,8 @@ export function VariantD(props: VariantProps) {
   const room = useRoom(props.roomId, !props.previewRanking && canReadRoom);
   const [menu, setMenu] = useState(false);
   const [flash, setFlash] = useState(0);
+  // Each press closes the shutter's iris once; 0 = never pressed, no animation.
+  const [shot, setShot] = useState(0);
   const [sound, setSound] = useState(false);
   const jester = throne?.champion_player === JESTER_PLAYER_ID;
   const jesterEntry = jester
@@ -777,7 +793,7 @@ export function VariantD(props: VariantProps) {
   const stageHasVerdict = (phase !== "idle" && !crowned) || !!roomV;
   const onSnap = () => {
     sfx.shutter();
-    setFlash((f) => f + 1);
+    setShot((n) => n + 1);
     snap();
   };
   const onReact = (type: Reaction["type"]) => room.react(type, me?.house);
@@ -892,24 +908,46 @@ export function VariantD(props: VariantProps) {
         {!notice ? (
           <footer className="vd-bottom">
             <div className="vd-shutter-wrap">
-              <button
-                type="button"
-                className="vd-shutter"
-                onClick={onSnap}
-                disabled={
-                  loading || closed || phase === "judging" || !props.canSnap
-                }
-                aria-labelledby={snapLabelId}
-                data-urgent={urgent}
-              >
-                <Ring
-                  value={timeRatio}
-                  size={92}
-                  stroke={4}
-                  color={urgent ? GOLD : "#F6EFE0"}
-                />
-                <span className="vd-disc" />
-              </button>
+              <div className="vd-shutter-row">
+                <button
+                  type="button"
+                  className="vd-gallery"
+                  onClick={props.pick}
+                  disabled={
+                    loading || closed || phase === "judging" || !props.canSnap
+                  }
+                  aria-label={c.galleryAria}
+                >
+                  <span className="vd-gallery-icon">
+                    <Images className="size-5" aria-hidden />
+                  </span>
+                  <span className="vd-gallery-label" aria-hidden="true">
+                    {c.gallery}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="vd-shutter"
+                  onClick={onSnap}
+                  disabled={
+                    loading || closed || phase === "judging" || !props.canSnap
+                  }
+                  aria-labelledby={snapLabelId}
+                  data-urgent={urgent}
+                >
+                  <Ring
+                    value={timeRatio}
+                    size={92}
+                    stroke={4}
+                    color={urgent ? GOLD : "#F6EFE0"}
+                  />
+                  <span
+                    key={shot}
+                    className="vd-disc"
+                    data-shot={shot > 0 || undefined}
+                  />
+                </button>
+              </div>
               <span className="vd-snap-label" id={snapLabelId}>
                 {law ? (
                   <>
@@ -1762,11 +1800,18 @@ function VerdictBody(
         <div
           className="vd-thumb"
           data-judging={phase === "judging"}
+          data-sending={(phase === "judging" && props.sending) || undefined}
           data-kind={v?.kind ?? "none"}
         >
           {/* biome-ignore lint/performance/noImgElement: blob URL */}
-          <img src={preview} alt="" />
-          {phase === "judging" ? <span className="vd-scan" /> : null}
+          <img key={preview} src={preview} alt="" />
+          {phase === "judging" ? (
+            props.sending ? (
+              <span className="vd-send" />
+            ) : (
+              <span className="vd-scan" />
+            )
+          ) : null}
         </div>
       ) : null}
       <div className="min-w-0 flex-1">
@@ -2583,7 +2628,21 @@ const CSS = `
 [dir=rtl] .vd-shutter .vd-ring{ transform:rotate(-90deg) scaleY(-1); }
 .vd-shutter:active:not(:disabled){ transform:scale(.95); }
 .vd-shutter:disabled{ opacity:.5; }
-.vd-disc{ width:70px; height:70px; border-radius:50%; background:var(--cream); box-shadow:inset 0 0 0 3px var(--ink); }
+.vd-disc{ position:relative; width:70px; height:70px; border-radius:50%; background:var(--cream); box-shadow:inset 0 0 0 3px var(--ink); }
+/* Capture: an iris closes over the disc and reopens (replaces the full-screen flash). */
+.vd-disc::after{ content:""; position:absolute; inset:0; border-radius:50%; background:var(--ink); transform:scale(0); }
+.vd-disc[data-shot=true]{ animation:vd-press 280ms var(--ease-out); }
+.vd-disc[data-shot=true]::after{ animation:vd-iris 280ms var(--ease-out); }
+@keyframes vd-press{ 40%{ transform:scale(.86); } }
+@keyframes vd-iris{ 40%{ transform:scale(.72); } }
+.vd-shutter-row{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; width:100%; max-width:360px; }
+.vd-shutter-row > .vd-shutter{ grid-column:2; }
+.vd-gallery{ grid-column:1; grid-row:1; justify-self:center; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:56px; padding:4px; color:var(--cream); transition:transform 160ms var(--ease-out); }
+.vd-gallery-icon{ display:grid; place-items:center; width:48px; height:48px; border-radius:14px; background:var(--ink-3); box-shadow:inset 0 0 0 1px var(--line); }
+.vd-gallery-label{ font-size:12px; color:var(--dim); }
+.vd-gallery:active:not(:disabled){ transform:scale(.94); }
+.vd-gallery:disabled{ opacity:.5; }
+.vd-gallery:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; border-radius:16px; }
 .vd-shutter[data-urgent=true] .vd-disc{ background:var(--gold); }
 .vd-snap-label{ font-size:17px; font-weight:600; color:var(--cream); text-align:center; text-wrap:balance; }
 .vd-snap-label > bdi{ color:var(--gold); }
@@ -2624,7 +2683,14 @@ const CSS = `
 .vd-vbody{ display:flex; gap:16px; align-items:flex-start; }
 .vd-thumb{ position:relative; flex:none; width:96px; height:120px; border-radius:12px; overflow:hidden; background:var(--ink-3); }
 .vd-vbody[data-big=true] .vd-thumb{ width:200px; height:240px; }
-.vd-thumb img{ width:100%; height:100%; object-fit:cover; }
+.vd-thumb img{ width:100%; height:100%; object-fit:cover; animation:vd-develop 300ms var(--ease-out); }
+@keyframes vd-develop{ from{ opacity:0; transform:scale(1.06); } }
+.vd-thumb[data-sending=true] img{ opacity:.7; transition:opacity 200ms var(--ease-out); }
+.vd-send{ position:absolute; inset-inline:0; bottom:0; height:3px; overflow:hidden; background:rgba(246,239,224,.18); }
+.vd-send::after{ content:""; position:absolute; inset-block:0; inset-inline-start:0; width:40%; background:var(--gold); animation:vd-send 1.1s ease-in-out infinite; }
+[dir=rtl] .vd-send::after{ animation-name:vd-send-rtl; }
+@keyframes vd-send{ from{ transform:translateX(-100%); } to{ transform:translateX(250%); } }
+@keyframes vd-send-rtl{ from{ transform:translateX(100%); } to{ transform:translateX(-250%); } }
 .vd-thumb[data-kind=rejected] img{ filter:grayscale(1) brightness(.55); }
 .vd-thumb[data-kind=recess] img, .vd-thumb[data-kind=slow] img{ opacity:.5; }
 .vd-scan{ position:absolute; inset-inline:0; top:0; height:2px; background:var(--gold); animation:vd-scan 1.4s ease-in-out infinite alternate; }
@@ -2820,6 +2886,7 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){
   .vd *, .vd-sheet *, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
   .vd-flash, .vd-floaters{ display:none; }
+  .vd-send::after{ width:100%; opacity:.6; }
   .vd-ring-bar, .vd-judge .vd-blade{ transition:none; }
 }
 `;

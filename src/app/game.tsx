@@ -52,10 +52,14 @@ async function ensureUser(): Promise<string> {
   return signIn.user.id;
 }
 
+// Gallery picks can be anything the OS offers; phone camera photos stay far below this.
+const MAX_PHOTO_BYTES = 30 * 1024 * 1024;
+
 async function judge(
   file: File,
   locale: Locale,
   roomId: number,
+  onUploaded: () => void,
 ): Promise<Verdict> {
   const uid = await ensureUser();
   const blob = await shrink(file);
@@ -64,6 +68,7 @@ async function judge(
     .from("photos")
     .upload(path, blob, { contentType: "image/jpeg" });
   if (upErr) return { kind: "recess" };
+  onUploaded();
   // Run the judge in Paris, next to the database it calls several times per verdict.
   const { data, error } = await supabase.functions.invoke("judge", {
     body: { path, locale, room: roomId },
@@ -390,9 +395,11 @@ function RoomGame({
   const [phase, setPhase] = useState<Phase>("idle");
   const [lastVerdict, setVerdict] = useState<Verdict | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const [intro, setIntro] = useState(false);
   const [previewName, setPreviewName] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
   const live = useLiveGame(locale, !preview, roomId, roomCode);
   const verdict =
     live.joinError === "banned" ? ({ kind: "banned" } as const) : lastVerdict;
@@ -448,13 +455,24 @@ function RoomGame({
   const onFile = useCallback(
     async (file: File | undefined) => {
       if (!file || !canSubmit) return;
+      // A non-image or oversized gallery pick goes straight to the Judge's "didn't catch that".
+      if (
+        (file.type && !file.type.startsWith("image/")) ||
+        file.size > MAX_PHOTO_BYTES
+      ) {
+        setPhoto(null);
+        setVerdict({ kind: "recess" });
+        setPhase("result");
+        return;
+      }
       lastFile.current = file;
       setPhoto(URL.createObjectURL(file));
       setPhase("judging");
+      setSending(true);
       setVerdict(null);
-      const v = await judge(file, locale, roomId).catch(
-        (): Verdict => ({ kind: "recess" }),
-      );
+      const v = await judge(file, locale, roomId, () => setSending(false))
+        .catch((): Verdict => ({ kind: "recess" }))
+        .finally(() => setSending(false));
       setVerdict(v);
       setPhase("result");
       if (navigator.vibrate)
@@ -471,7 +489,16 @@ function RoomGame({
     setVerdict(null);
     setPhoto(null);
     if (inputRef.current) inputRef.current.value = "";
+    if (galleryRef.current) galleryRef.current.value = "";
   }, [verdict?.kind]);
+
+  // Free the previous photo's object URL once it is replaced or the game unmounts.
+  useEffect(
+    () => () => {
+      if (photo) URL.revokeObjectURL(photo);
+    },
+    [photo],
+  );
 
   const base: VariantProps = {
     roomId,
@@ -486,6 +513,7 @@ function RoomGame({
     phase,
     verdict,
     preview: photo,
+    sending,
     intro,
     dismissIntro: () => {
       setIntro(false);
@@ -497,6 +525,11 @@ function RoomGame({
       if (!canSubmit) return;
       if (phase === "result") reset();
       inputRef.current?.click();
+    },
+    pick: () => {
+      if (!canSubmit) return;
+      if (phase === "result") reset();
+      galleryRef.current?.click();
     },
     reset,
   };
@@ -516,6 +549,14 @@ function RoomGame({
         type="file"
         accept="image/*"
         capture="environment"
+        className="hidden"
+        disabled={!canSubmit}
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
         className="hidden"
         disabled={!canSubmit}
         onChange={(e) => onFile(e.target.files?.[0])}

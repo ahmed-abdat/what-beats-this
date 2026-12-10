@@ -51,8 +51,12 @@ export type VariantProps = {
   /** First visit: show the intro (rules + your house/nickname reveal). */
   intro: boolean;
   dismissIntro: () => void;
+  /** True while the picked photo is still uploading (phase "judging"). */
+  sending?: boolean;
   /** Opens the camera (file input with capture). */
   snap: () => void;
+  /** Opens the photo gallery (file input without capture). */
+  pick: () => void;
   /** Back to idle after a verdict. */
   reset: () => void;
 };

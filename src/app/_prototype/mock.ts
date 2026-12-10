@@ -19,6 +19,7 @@ export const PREVIEW_STATES = [
   "playerCap",
   "paused",
   "ended",
+  "sending",
   "judging",
   "crowned",
   "short",
@@ -206,6 +207,8 @@ export function mockProps(
         effective: 0,
         secondsLeft: 44,
       };
+    case "sending":
+      return { ...p, phase: "judging", sending: true, preview: shot };
     case "judging":
       return { ...p, phase: "judging", preview: shot };
     case "crowned":
