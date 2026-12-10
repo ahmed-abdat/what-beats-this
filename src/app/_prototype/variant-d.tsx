@@ -2614,7 +2614,10 @@ function useMyCourt(
   refreshKey: object | null,
   preview: MyCourt | undefined,
 ) {
-  const [data, setData] = useState<MyCourt | null>(null);
+  // Keyed by room so a room switch never shows the previous room's stats.
+  const [data, setData] = useState<{ room: number; court: MyCourt } | null>(
+    null,
+  );
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey and attempt are refetch triggers
@@ -2624,15 +2627,16 @@ function useMyCourt(
     setFailed(false);
     supabase.rpc("my_court", { p_room: roomId }).then(({ data, error }) => {
       if (!live) return;
-      if (error || !data) setFailed(true);
-      else setData(data as MyCourt);
+      // game is null when this room is not readable for the caller: show the error, not a skeleton.
+      if (error || !data || !(data as MyCourt).game) setFailed(true);
+      else setData({ room: roomId, court: data as MyCourt });
     });
     return () => {
       live = false;
     };
   }, [open, preview, roomId, refreshKey, attempt]);
   return {
-    court: preview ?? data,
+    court: preview ?? (data?.room === roomId ? data.court : null),
     failed: !preview && failed,
     retry: () => setAttempt((n) => n + 1),
   };
@@ -3153,7 +3157,8 @@ button.vd-plate:active{ transform:scale(.98); }
 .vd-plate-go{ flex-basis:100%; display:inline-flex; align-items:center; gap:2px; font-size:14px; color:var(--dim); }
 .vd-chev{ flex:none; opacity:.7; }
 [dir=rtl] .vd-chev{ transform:scaleX(-1); }
-.vd-tag-btn{ cursor:pointer; padding-inline-end:8px; transition:background-color 160ms ease, transform 160ms var(--ease-out); }
+.vd-tag-btn::before{ content:""; position:absolute; inset:-7px 0; }
+.vd-tag-btn{ position:relative; cursor:pointer; padding-inline-end:8px; transition:background-color 160ms ease, transform 160ms var(--ease-out); }
 .vd-tag-btn:hover{ background:var(--ink-3); }
 .vd-tag-btn:active{ transform:scale(.97); }
 
