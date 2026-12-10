@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Playfair_Display } from "next/font/google";
+import { Geist, Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
+import { cn } from "@/lib/utils";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 const body = Inter({ variable: "--font-body", subsets: ["latin"] });
 const display = Playfair_Display({
@@ -25,7 +28,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${body.variable} ${display.variable} h-full antialiased`}
+      className={cn(
+        "h-full",
+        "antialiased",
+        body.variable,
+        display.variable,
+        "font-sans",
+        geist.variable,
+      )}
     >
       <body className="min-h-full font-sans">{children}</body>
     </html>
