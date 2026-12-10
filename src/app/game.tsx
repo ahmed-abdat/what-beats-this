@@ -28,8 +28,25 @@ const VARIANTS = {
 } as const;
 type VariantKey = keyof typeof VARIANTS;
 
+// Some browsers can't decode HEIC (iPhone gallery) in createImageBitmap but can in <img>.
+async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
 async function shrink(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
@@ -452,9 +469,11 @@ function RoomGame({
   }, [preview, courtLive, live.throne?.jesters_enabled, roomId]);
 
   const lastFile = useRef<File | null>(null);
+  // Both inputs share this handler; a second pick before the next render must not submit twice.
+  const inFlight = useRef(false);
   const onFile = useCallback(
     async (file: File | undefined) => {
-      if (!file || !canSubmit) return;
+      if (!file || !canSubmit || inFlight.current) return;
       // A non-image or oversized gallery pick goes straight to the Judge's "didn't catch that".
       if (
         (file.type && !file.type.startsWith("image/")) ||
@@ -465,6 +484,7 @@ function RoomGame({
         setPhase("result");
         return;
       }
+      inFlight.current = true;
       lastFile.current = file;
       setPhoto(URL.createObjectURL(file));
       setPhase("judging");
@@ -472,7 +492,10 @@ function RoomGame({
       setVerdict(null);
       const v = await judge(file, locale, roomId, () => setSending(false))
         .catch((): Verdict => ({ kind: "recess" }))
-        .finally(() => setSending(false));
+        .finally(() => {
+          setSending(false);
+          inFlight.current = false;
+        });
       setVerdict(v);
       setPhase("result");
       if (navigator.vibrate)

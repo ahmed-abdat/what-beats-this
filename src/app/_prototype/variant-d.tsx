@@ -2884,9 +2884,9 @@ const CSS = `
 }
 
 @media (prefers-reduced-motion: reduce){
-  .vd *, .vd-sheet *, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
+  .vd *, .vd-sheet *, .vd *::after, .vd-sheet *::after, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
   .vd-flash, .vd-floaters{ display:none; }
-  .vd-send::after{ width:100%; opacity:.6; }
+  .vd-send::after{ width:100%; opacity:.6; animation:none !important; }
   .vd-ring-bar, .vd-judge .vd-blade{ transition:none; }
 }
 `;
