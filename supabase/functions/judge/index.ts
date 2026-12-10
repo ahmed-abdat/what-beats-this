@@ -86,6 +86,15 @@ const verdictSchema = {
   },
 };
 
+// Structured output rejects integer bounds; clean() clamps the score.
+const claudeSchema = {
+  ...verdictSchema,
+  properties: {
+    ...verdictSchema.properties,
+    score: { type: "integer" },
+  },
+};
+
 function systemPrompt(law: string, language: string): string {
   return [
     `You are the Judge of a live game. The current law is "${law} wins".`,
@@ -122,14 +131,8 @@ async function askClaude(
       model: CLAUDE_MODEL,
       max_tokens: 200,
       system: systemPrompt(law, language),
-      tools: [
-        {
-          name: "verdict",
-          description: "Record the verdict",
-          input_schema: verdictSchema,
-        },
-      ],
-      tool_choice: { type: "tool", name: "verdict" },
+      // Sonnet 5.5 refuses a forced tool_choice; structured output guarantees the JSON instead.
+      output_config: { format: { type: "json_schema", schema: claudeSchema } },
       messages: [
         {
           role: "user",
@@ -148,11 +151,11 @@ async function askClaude(
   const body = await res.json();
   usage.input_tokens = body.usage?.input_tokens ?? null;
   usage.output_tokens = body.usage?.output_tokens ?? null;
-  const tool = body.content?.find(
-    (c: { type: string }) => c.type === "tool_use",
-  );
-  if (!tool) throw new Error("claude: no verdict");
-  return tool.input as Verdict;
+  const text = body.content?.find(
+    (c: { type: string }) => c.type === "text",
+  )?.text;
+  if (!text) throw new Error("claude: no verdict");
+  return JSON.parse(text) as Verdict;
 }
 
 async function askOpenAI(
