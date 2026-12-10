@@ -65,7 +65,7 @@ const houseColor = (h: House | null | undefined) =>
 const COPY = {
   en: {
     round: "Round",
-    final: "Final round",
+    final: "Wild card",
     beat: "Beat",
     anyObject: "Any object takes it",
     emptyLine: "The first real object takes the throne",
@@ -113,7 +113,7 @@ const COPY = {
   },
   fr: {
     round: "Manche",
-    final: "Manche finale",
+    final: "Joker",
     beat: "Dépasse",
     anyObject: "Tout objet le prend",
     emptyLine: "Le premier vrai objet prend le trône",
@@ -162,7 +162,7 @@ const COPY = {
   },
   ar: {
     round: "الجولة",
-    final: "الجولة الأخيرة",
+    final: "جولة المفاجأة",
     beat: "تجاوز",
     anyObject: "أي غرض يأخذه",
     emptyLine: "أول غرض حقيقي يأخذ العرش",
@@ -947,13 +947,11 @@ function RoundMeta({
   finalRound: boolean;
 }) {
   return (
-    <span className="vd-law-meta vd-num">
-      {finalRound ? c.final : `${c.round} ${round}`}
-      <span className="vd-pips" aria-hidden="true">
-        {[1, 2, 3].map((i) => (
-          <i key={i} data-on={i <= ((round - 1) % 3) + 1} />
-        ))}
+    <span className="vd-law-meta">
+      <span>
+        {c.round} <b className="vd-num">{round}</b>
       </span>
+      {finalRound ? <span className="vd-wild">{c.final}</span> : null}
     </span>
   );
 }
@@ -1785,7 +1783,9 @@ const CSS = `
 .vd-law-text{ margin:0; font-size:26px; font-weight:600; line-height:1.1; letter-spacing:-.01em; text-wrap:balance; }
 [dir=rtl] .vd-law-text{ letter-spacing:0; line-height:1.4; font-weight:700; }
 .vd-law-wins{ font-weight:400; color:var(--dim); }
-.vd-law-meta{ display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--dim); white-space:nowrap; }
+.vd-law-meta{ display:inline-flex; align-items:center; gap:10px; font-size:15px; letter-spacing:.02em; color:var(--dim); white-space:nowrap; }
+.vd-law-meta b{ color:var(--cream); font-weight:600; }
+.vd-wild{ padding:3px 10px; border-radius:999px; background:rgba(232,185,74,.14); color:var(--gold, #E8B94A); font-size:13px; font-weight:600; }
 .vd-pips{ display:inline-flex; gap:3px; }
 .vd-pips i{ width:6px; height:6px; border-radius:50%; background:rgba(246,239,224,.25); }
 .vd-pips i[data-on=true]{ background:var(--cream); }
