@@ -20,6 +20,18 @@ const TITLE: Record<Locale, string> = {
   ar: "لوحة الشرف",
 };
 
+const LOAD_ERROR: Record<Locale, string> = {
+  en: "Couldn’t load the hall of fame.",
+  fr: "Impossible de charger le Panthéon.",
+  ar: "تعذّر تحميل لوحة الشرف.",
+};
+
+const RETRY: Record<Locale, string> = {
+  en: "Try again",
+  fr: "Réessayer",
+  ar: "حاول مجددًا",
+};
+
 const houseColor = (h: House | null) =>
   h === "indigo" ? "#8F8FF0" : "#E8B94A";
 
@@ -39,14 +51,16 @@ export function HallOfFame({
   emptyMessage?: string;
 }) {
   const [liveRows, setLiveRows] = useState<HallOfFameRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const fetchRows = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("hall_of_fame")
       .select("name,house,crowns,best_score,best_label,tries")
       .order("crowns", { ascending: false })
       .order("best_score", { ascending: false })
       .limit(50);
     if (data) setLiveRows(data as HallOfFameRow[]);
+    setFailed(!!error && !data);
   }, []);
 
   useEffect(() => {
@@ -68,7 +82,37 @@ export function HallOfFame({
   }, [fetchRows, previewRows]);
 
   const rows = previewRows ?? liveRows;
-  if (!rows || (!rows.length && !emptyMessage)) return null;
+  if (!rows) {
+    return (
+      <section className={className} aria-busy={!failed}>
+        <h3 className="vd-h">{TITLE[locale]}</h3>
+        {failed ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="vd-mini flex-1">
+              {LOAD_ERROR[locale]}
+            </p>
+            <button
+              type="button"
+              className="vd-btn-ghost"
+              onClick={() => {
+                setFailed(false);
+                fetchRows();
+              }}
+            >
+              {RETRY[locale]}
+            </button>
+          </div>
+        ) : (
+          <div className="vd-hof" aria-hidden="true">
+            <span className="vd-skel" />
+            <span className="vd-skel w-5/6" />
+            <span className="vd-skel w-2/3" />
+          </div>
+        )}
+      </section>
+    );
+  }
+  if (!rows.length && !emptyMessage) return null;
   const top = rows.slice(0, limit);
   const meIdx = meName ? rows.findIndex((r) => r.name === meName) : -1;
   const shown: { r: HallOfFameRow; rank: number }[] = top.map((r, i) => ({

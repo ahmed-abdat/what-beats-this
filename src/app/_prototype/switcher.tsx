@@ -1,6 +1,8 @@
 "use client";
-// PROTOTYPE: floating variant/state switcher. Visible in dev, or in prod with ?proto.
+// PROTOTYPE: variant/state switcher. Visible in dev, or in prod with ?proto.
+// Sits in flow after the game so it never covers game controls or overlays.
 
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 
 type Props = {
@@ -46,15 +48,15 @@ export function PrototypeSwitcher({
   return (
     <div
       dir="ltr"
-      className="fixed bottom-3 left-1/2 z-[9999] flex -translate-x-1/2 items-center gap-1 rounded-full bg-[#111] p-1 font-mono text-[13px] text-white shadow-[0_6px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/20"
+      className="relative mx-auto my-3 flex w-fit items-center gap-1 rounded-full bg-[#111] p-1 font-mono text-[13px] text-white shadow-[0_6px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/20"
     >
       <button
         type="button"
         onClick={() => go(-1)}
-        className="h-9 w-9 rounded-full hover:bg-white/10"
+        className="grid size-11 place-items-center rounded-full hover:bg-white/10"
         aria-label="Previous variant"
       >
-        ←
+        <ChevronLeft className="size-4" aria-hidden />
       </button>
       <span className="px-2 whitespace-nowrap">
         {variants[i].key.toUpperCase()} · {variants[i].name}
@@ -62,17 +64,17 @@ export function PrototypeSwitcher({
       <button
         type="button"
         onClick={() => go(1)}
-        className="h-9 w-9 rounded-full hover:bg-white/10"
+        className="grid size-11 place-items-center rounded-full hover:bg-white/10"
         aria-label="Next variant"
       >
-        →
+        <ChevronRight className="size-4" aria-hidden />
       </button>
       <select
         value={state ?? "live"}
         onChange={(e) =>
           onChange({ state: e.target.value === "live" ? null : e.target.value })
         }
-        className="h-9 rounded-full bg-white/10 px-2 outline-none"
+        className="h-11 rounded-full bg-white/10 px-3 outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         aria-label="Preview state"
       >
         <option value="live">live</option>

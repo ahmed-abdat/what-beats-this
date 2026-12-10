@@ -438,7 +438,13 @@ function Crest({ house }: { house: House }) {
 }
 
 function NamePlate({ me, c }: { me: VariantProps["me"]; c: Copy }) {
-  if (!me) return <p className="vd-mini">{c.clerk}…</p>;
+  if (!me)
+    return (
+      <output className="vd-plate" aria-busy="true">
+        <span className="sr-only">{c.clerk}</span>
+        <span className="vd-skel vd-skel-name" aria-hidden="true" />
+      </output>
+    );
   return (
     <div
       className="vd-plate"
@@ -762,6 +768,10 @@ export function VariantD(props: VariantProps) {
     snap();
   };
   const onReact = (type: Reaction["type"]) => room.react(type, me?.house);
+  // An open modal (intro, crowned takeover) makes the game behind it inert.
+  const modalOpen =
+    (active && crowned && verdict?.kind === "verdict") ||
+    (!!props.intro && !notice);
 
   return (
     <div
@@ -776,7 +786,7 @@ export function VariantD(props: VariantProps) {
       ) : null}
 
       {/* ================= PHONE ================= */}
-      <div className="lg:hidden">
+      <div className="lg:hidden" inert={modalOpen}>
         {!desktop && !props.previewRanking && throne && !notice ? (
           <LiveTicker myName={me?.name ?? null} locale={locale} />
         ) : null}
@@ -906,7 +916,7 @@ export function VariantD(props: VariantProps) {
       </div>
 
       {/* ================= STAGE ================= */}
-      <div className="vd-stage hidden lg:grid">
+      <div className="vd-stage hidden lg:grid" inert={modalOpen}>
         <main className="vd-stage-photo">
           {desktop && !props.previewRanking ? (
             <LiveTicker stage myName={null} locale={locale} />
@@ -1432,7 +1442,6 @@ function Tower(
             ) : (
               <VolumeX className="size-5" aria-hidden />
             )}
-            {sound ? c.sound : c.soundOff}
           </button>
         </div>
       </header>
@@ -1933,7 +1942,7 @@ function NameEditor({
   const [name, setName] = useState(me.name);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<
-    "invalidName" | "banned" | "nameSaveError" | null
+    "invalidName" | "nameLocked" | "banned" | "nameSaveError" | null
   >(null);
   const fromMenu = !!onCancel;
 
@@ -1961,9 +1970,11 @@ function NameEditor({
       setError(
         message === "invalid name"
           ? "invalidName"
-          : message === "banned"
-            ? "banned"
-            : "nameSaveError",
+          : message === "name locked by host"
+            ? "nameLocked"
+            : message === "banned"
+              ? "banned"
+              : "nameSaveError",
       );
       setSaving(false);
       return;
@@ -2080,16 +2091,31 @@ function Intro({
             <LocaleMenu locale={locale} setLocale={setLocale} />
           </NameEditor>
         ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <output className="vd-mini flex-1">
-              {joinFailed ? t.nameLoadError : `${c.clerk}…`}
-            </output>
-            {joinFailed ? (
-              <button type="button" className="vd-btn" onClick={retryJoin}>
-                {t.retryName}
-              </button>
-            ) : null}
-            <LocaleMenu locale={locale} setLocale={setLocale} />
+          <div className="vd-name-editor" aria-busy={!joinFailed}>
+            {joinFailed ? null : (
+              <>
+                <output className="vd-mini">{c.clerk}</output>
+                <span className="vd-skel vd-skel-field" aria-hidden="true" />
+              </>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              {joinFailed ? (
+                <p role="alert" className="vd-name-error flex-1">
+                  {t.nameLoadError}
+                </p>
+              ) : (
+                <span
+                  className="vd-skel vd-skel-btn flex-1"
+                  aria-hidden="true"
+                />
+              )}
+              {joinFailed ? (
+                <button type="button" className="vd-btn" onClick={retryJoin}>
+                  {t.retryName}
+                </button>
+              ) : null}
+              <LocaleMenu locale={locale} setLocale={setLocale} />
+            </div>
           </div>
         )}
       </div>
@@ -2377,6 +2403,9 @@ const CSS = `
 .vd-skel{ display:block; height:14px; border-radius:7px; background:rgba(246,239,224,.1); }
 .vd-skel-law{ height:24px; width:55%; }
 .vd-skel-row{ height:60px; width:100%; border-radius:12px; }
+.vd-skel-name{ height:26px; width:60%; border-radius:8px; }
+.vd-skel-field{ height:44px; width:100%; border-radius:10px; }
+.vd-skel-btn{ height:48px; border-radius:999px; }
 
 .vd-flash{ position:fixed; inset:0; z-index:70; background:var(--cream); pointer-events:none; animation:vd-flash 420ms ease-out forwards; }
 @keyframes vd-flash{ from{ opacity:.85; } to{ opacity:0; } }
@@ -2471,6 +2500,9 @@ const CSS = `
 .vd-take .vd-react{ margin:0; width:100%; max-width:360px; }
 .vd-take .vd-btn{ width:100%; max-width:360px; }
 @media (min-width:1024px){ .vd-take-title{ font-size:112px; } .vd-take-label{ font-size:44px; } .vd-take-score{ font-size:200px; } .vd-delta{ font-size:64px; } .vd-take-joke{ font-size:30px; } .vd-take-in{ padding-bottom:64px; } }
+/* short desktop screens (1440x800, 1280x720): keep the takeover's actions above the fold */
+@media (min-width:1024px) and (max-height:860px){ .vd-take-title{ font-size:80px; } .vd-take-label{ font-size:34px; } .vd-take-score{ font-size:140px; } .vd-delta{ font-size:48px; } .vd-take-joke{ font-size:24px; } .vd-take-in{ padding-bottom:32px; } }
+@media (min-width:1024px) and (max-height:760px){ .vd-take-title{ font-size:64px; } .vd-take-score{ font-size:112px; } }
 
 /* buzzer */
 .vd-buzzer{ position:fixed; inset:0; z-index:55; display:flex; flex-direction:column; justify-content:center; gap:24px; padding:32px 24px; background:var(--h); color:var(--cream); animation:vd-wipe 520ms var(--ease-out) both; }
@@ -2537,7 +2569,7 @@ const CSS = `
 .vd-tower-feed{ flex:1; min-height:0; display:flex; flex-direction:column; gap:16px; }
 .vd-tower-scroll{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; contain:paint; padding-block:8px; mask-image:linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 24px), transparent 100%); }
 .vd-benches{ flex:none; position:relative; z-index:1; }
-.vd-tower .vd-sound{ font-size:0; gap:0; flex:none; padding:0 12px; }
+.vd-tower .vd-sound{ flex:none; padding:0 12px; }
 .vd-tag[data-jester=true] i{ background:var(--dim); }
 .vd-tower .vd-row{ padding:10px; }
 .vd-tower .vd-row-l{ font-size:26px; }

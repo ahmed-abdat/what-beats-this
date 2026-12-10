@@ -247,7 +247,9 @@ const STRINGS = {
     saveName: "Save name",
     savingName: "Saving…",
     cancel: "Cancel",
-    invalidName: "Use 2–24 characters without control characters.",
+    invalidName:
+      "Pick a name of 2 to 24 letters. Some characters and words aren’t allowed.",
+    nameLocked: "The host has set your name, so it can’t be changed.",
     nameSaveError: "Couldn’t save your name. Try again.",
     nameLoadError: "Couldn’t load your name.",
     retryName: "Try again",
@@ -285,7 +287,8 @@ const STRINGS = {
     savingName: "Enregistrement…",
     cancel: "Annuler",
     invalidName:
-      "Utilise entre 2 et 24 caractères, sans caractères de contrôle.",
+      "Choisis un nom de 2 à 24 lettres. Certains caractères et mots sont refusés.",
+    nameLocked: "L’hôte a fixé ton nom, il ne peut plus être changé.",
     nameSaveError: "Ton nom n’a pas été enregistré. Réessaie.",
     nameLoadError: "Impossible de charger ton nom.",
     retryName: "Réessayer",
@@ -322,7 +325,9 @@ const STRINGS = {
     saveName: "حفظ الاسم",
     savingName: "جارٍ الحفظ…",
     cancel: "إلغاء",
-    invalidName: "اكتب من حرفين إلى 24 حرفًا من دون محارف تحكّم.",
+    invalidName:
+      "اختر اسمًا من حرفين إلى 24 حرفًا. بعض المحارف والكلمات غير مسموح بها.",
+    nameLocked: "ثبّت المضيف اسمك، فلا يمكن تغييره.",
     nameSaveError: "تعذّر حفظ اسمك. حاول مجددًا.",
     nameLoadError: "تعذّر تحميل اسمك.",
     retryName: "حاول مجددًا",

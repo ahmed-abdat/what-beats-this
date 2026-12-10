@@ -20,16 +20,19 @@ const COPY = {
     title: "You won the round",
     sub: "Decree the next law",
     note: "Everyone snaps by your rule",
+    failed: "The decree didn’t go through. Pick again.",
   },
   fr: {
     title: "Tu as gagné la manche",
     sub: "Décrète la prochaine loi",
     note: "Tout le monde photographie selon ta règle",
+    failed: "Le décret n’est pas passé. Choisis encore.",
   },
   ar: {
     title: "فزت بالجولة",
     sub: "اختر قانون الجولة القادمة",
     note: "الجميع يصوّر حسب قانونك",
+    failed: "لم يُعتمد القانون. اختر مرة أخرى.",
   },
 } as const;
 
@@ -48,6 +51,7 @@ export function LawPicker({
   secondsLeft: number;
 }) {
   const [done, setDone] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
   const last = rounds[0];
   const open =
     !!throne &&
@@ -64,19 +68,29 @@ export function LawPicker({
 
   const decree = async (law: string) => {
     setDone(throne.round_no);
+    setFailed(false);
     sfx.gavel();
     buzz(40);
-    await supabase.rpc("decree_law", { p_law: law });
+    const { error } = await supabase.rpc("decree_law", { p_law: law });
+    if (error) {
+      setDone(null);
+      setFailed(true);
+    }
   };
 
   return (
     <div
       dir={locale === "ar" ? "rtl" : "ltr"}
       className="fixed inset-0 z-50 grid place-items-end bg-black/70 backdrop-blur-sm sm:place-items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="law-picker-title"
     >
       <div className="w-full max-w-md rounded-t-3xl bg-[#16130E] px-6 pt-7 pb-[max(24px,env(safe-area-inset-bottom))] text-[#F6EFE0] sm:rounded-3xl">
         <Crown className="size-8 text-[#E8B94A]" aria-hidden />
-        <h2 className="mt-3 text-2xl font-semibold">{c.title}</h2>
+        <h2 id="law-picker-title" className="mt-3 text-2xl font-semibold">
+          {c.title}
+        </h2>
         <p className="mt-1 text-[#F6EFE0]/80">{c.sub}</p>
         <div className="mt-5 grid grid-cols-2 gap-3">
           {LAWS.filter((l) => l !== throne.law).map((l) => (
@@ -91,6 +105,11 @@ export function LawPicker({
             </Button>
           ))}
         </div>
+        {failed ? (
+          <p role="alert" className="mt-4 text-sm text-[#F5A8AC]">
+            {c.failed}
+          </p>
+        ) : null}
         <p className="mt-4 text-sm text-[#F6EFE0]/70">
           {c.note} · {Math.max(0, secondsLeft - 34)}s
         </p>
