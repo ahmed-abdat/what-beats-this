@@ -16,7 +16,7 @@ const description =
   "A live photo party game. Each round has a law; snap a real object, the AI Judge scores it, and the best one takes the throne until someone beats it.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://what-beats-this.vercel.app"),
+  metadataBase: new URL("https://whatbeats.hululsoft.mr"),
   title: { default: "What Beats This?", template: "%s · What Beats This?" },
   description,
   applicationName: "What Beats This?",
