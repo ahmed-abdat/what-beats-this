@@ -7,7 +7,7 @@ set search_path = ''
 as $$
 begin
   if new.law is distinct from (select law from public.throne where id = 1) then
-    new.round_no := null;
+    new.round_no := -1; -- -1 = no round: excluded from both award queries (null still matches the legacy time-window fallback)
   end if;
   return new;
 end;
