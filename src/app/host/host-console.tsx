@@ -193,6 +193,10 @@ export function HostConsole() {
             <p className="text-[#F6EFE0]/80">
               Sign in with your email. We send a one-time link; no password.
             </p>
+            <p className="text-sm text-[#F6EFE0]/70">
+              Signing in on this device ends the player session in this
+              browser. Players here will start again as a new anonymous player.
+            </p>
             {sent ? (
               <p className="text-[#E8B94A]">
                 Check your inbox and open the link on this device
@@ -450,7 +454,9 @@ function Controls() {
             action: "Kick player",
             description: (
               <>
-                <bdi>{player.name}</bdi> will no longer be able to play.
+                <bdi>{player.name}</bdi> will no longer be able to play. The ban
+                applies only to the anonymous account they played with; a new
+                anonymous sign-in on another device can play again.
               </>
             ),
             rpc: "host_kick_player",
