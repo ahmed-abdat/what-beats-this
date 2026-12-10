@@ -616,6 +616,109 @@ $$;
 rollback to savepoint global_kick;
 release savepoint global_kick;
 
+savepoint my_court;
+
+-- A game reset can reuse a round number without archiving the previous reign.
+update public.throne set game_started_at = now() - interval '110 seconds', round_no = 2
+where id = -11;
+insert into public.challenges (room_id, player, law, label, score, crowned, name, round_no, created_at)
+values
+  (-11, 'c1000000-0000-4000-8000-000000000001', 'SOFTER', 'Abandoned crown', 65,
+    true, 'Blue Mug', 2, now() - interval '95 seconds'),
+  (-11, 'c1000000-0000-4000-8000-000000000003', 'SOFTER', 'Abandoned successor', 70,
+    true, 'Red Mug', 2, now() - interval '90 seconds');
+
+update public.throne set game_started_at = now() - interval '80 seconds',
+  round_started_at = now() - interval '45 seconds', round_ends_at = now() + interval '15 seconds',
+  champion_player = 'c1000000-0000-4000-8000-000000000001', gold_wins = 2, indigo_wins = 1
+where id = -11;
+update public.throne set game_started_at = now() - interval '90 seconds', round_clock_seconds = 20,
+  gold_wins = 9, indigo_wins = 4
+where id = -12;
+
+insert into public.challenges (room_id, player, law, label, score, crowned, name, round_no,
+  created_at, hidden, image_url)
+values
+  (-11, 'c1000000-0000-4000-8000-000000000001', 'SOFTER', 'First crown', 82, true,
+    'Blue Mug', 1, now() - interval '70 seconds', false, null),
+  (-11, 'c1000000-0000-4000-8000-000000000001', 'SOFTER', 'Hidden crown', 100, true,
+    'Blue Mug', 1, now() - interval '65 seconds', true, null),
+  (-11, 'c1000000-0000-4000-8000-000000000003', 'SOFTER', 'Red crown', 93, true,
+    'Red Mug', 1, now() - interval '55 seconds', false, null),
+  (-11, 'c1000000-0000-4000-8000-000000000001', 'SOFTER', 'Live crown', 91, true,
+    'Blue Mug', 2, now() - interval '10 seconds', false, 'https://example.test/live.webp'),
+  (-12, 'c1000000-0000-4000-8000-000000000001', 'SHINIER', 'Past room crown', 97, true,
+    'Blue Mug', 1, now() - interval '83 seconds', false, null);
+
+-- An existing crown with no stored game or clock still matches its archived round.
+update public.challenges set game_started_at = null, round_clock_seconds = null
+where room_id = -11 and label = 'Red crown';
+
+insert into public.rounds (room_id, game_started_at, round_no, law, winner_player, ended_at)
+values
+  (-11, now() - interval '80 seconds', 1, 'SOFTER', 'c1000000-0000-4000-8000-000000000003',
+    now() - interval '45 seconds'),
+  (-12, now() - interval '90 seconds', 1, 'SHINIER', 'c1000000-0000-4000-8000-000000000001',
+    now() - interval '20 seconds');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":true}';
+do $$
+declare
+  v_court jsonb := public.my_court(-11);
+  v_expected jsonb := '{
+    "name":"Blue Mug","house":"gold",
+    "game":{"entries":2,"crowns":2,"rounds_won":0,"seconds_on_throne":25,
+      "best":{"score":91,"label":"Live crown","image_url":"https://example.test/live.webp"},"rank":1,"players":2},
+    "all_time":{"entries":4,"crowns":4,"rounds_won":1,"seconds_on_throne":50,
+      "best":{"score":97,"label":"Past room crown","image_url":null}},
+    "house_wins":{"gold":2,"indigo":1}
+  }';
+begin
+  if v_court is distinct from v_expected then
+    raise exception 'Unexpected My Court for anonymous player A: %', v_court;
+  end if;
+  if public.my_court(-12) is distinct from
+    (v_expected || '{"game":null,"house_wins":{"gold":0,"indigo":0}}'::jsonb)
+  then
+    raise exception 'An unreadable room must expose only the caller''s all-time stats';
+  end if;
+end;
+$$;
+
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000003","role":"authenticated","is_anonymous":true}';
+do $$
+declare
+  v_court jsonb := public.my_court(-11);
+  v_stats jsonb := '{"entries":1,"crowns":1,"rounds_won":1,"seconds_on_throne":10,
+    "best":{"score":93,"label":"Red crown","image_url":null}}';
+begin
+  if v_court is distinct from jsonb_build_object('name', 'Red Mug', 'house', 'indigo',
+    'game', v_stats || '{"rank":2,"players":2}'::jsonb,
+    'all_time', v_stats || '{"entries":2,"crowns":2}'::jsonb,
+    'house_wins', '{"gold":2,"indigo":1}'::jsonb)
+  then
+    raise exception 'My Court mixed player data: %', v_court;
+  end if;
+end;
+$$;
+
+set local request.jwt.claims = '{}';
+do $$
+begin
+  if public.my_court() is not null then
+    raise exception 'My Court must return null without a caller ID';
+  end if;
+end;
+$$;
+set local role anon;
+select pg_temp.expect_error('select public.my_court()', 'permission denied for function my_court');
+set local role service_role;
+select pg_temp.expect_error('select public.my_court()', 'permission denied for function my_court');
+
+rollback to savepoint my_court;
+release savepoint my_court;
+
 savepoint check_overloads;
 set local request.jwt.claims = '{}';
 do $$
@@ -642,5 +745,17 @@ end;
 $$;
 rollback to savepoint check_overloads;
 release savepoint check_overloads;
+
+-- A room host cannot rename a player the global host locked (that would downgrade the lock).
+savepoint global_lock_guard;
+set local request.jwt.claims = '{"role":"service_role"}';
+set local role service_role;
+update public.players set room_id = -11, name_locked = true, name_locked_room = null
+where id = 'c1000000-0000-4000-8000-000000000001';
+set local request.jwt.claims = '{"sub":"c1000000-0000-4000-8000-000000000011","role":"authenticated","is_anonymous":false}';
+set local role authenticated;
+select pg_temp.expect_error($q$select public.host_rename_player('c1000000-0000-4000-8000-000000000001', 'Other Name', -11)$q$, 'name locked by host');
+rollback to savepoint global_lock_guard;
+release savepoint global_lock_guard;
 
 rollback;
