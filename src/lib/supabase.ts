@@ -27,6 +27,7 @@ export type Throne = {
   champion_score: number;
   champion_joke: string | null;
   champion_image_url: string | null;
+  champion_player?: string | null;
   champion_name: string | null;
   champion_house: House | null;
   defences: number;

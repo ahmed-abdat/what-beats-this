@@ -23,6 +23,210 @@ export function lawName(law: string, locale: Locale): string {
   return LAWS[law]?.[locale] ?? law;
 }
 
+export const JESTER_PLAYER_ID = "aadd5d5f-be71-4c10-ba47-838ac9496739";
+export const JESTER_NAME = "The Jester";
+
+// Use the seeded English joke as the key. Some labels are reused under other laws.
+const JESTER_LINES: Record<
+  string,
+  Record<Exclude<Locale, "en">, { label: string; joke: string }>
+> = {
+  "Soft only in its opinions": {
+    fr: { label: "Livre de poche", joke: "Il n’a de doux que ses opinions." },
+    ar: { label: "كتاب ورقي", joke: "لا لين فيه إلا في آرائه." },
+  },
+  "Comfort, after a long negotiation": {
+    fr: {
+      label: "Veste en jean",
+      joke: "Confortable, après de longues négociations.",
+    },
+    ar: { label: "سترة جينز", joke: "مريحة، بعد مفاوضات طويلة." },
+  },
+  "The court notes it has been worn": {
+    fr: {
+      label: "Chaussette en laine",
+      joke: "La cour constate qu’elle a déjà été portée.",
+    },
+    ar: { label: "جورب صوفي", joke: "تسجّل المحكمة أنه لُبس من قبل." },
+  },
+  "Summoned damp. Testimony accepted": {
+    fr: {
+      label: "Serviette de bain",
+      joke: "Convoquée encore humide. Témoignage accepté.",
+    },
+    ar: { label: "منشفة حمّام", joke: "حضرت مبلّلة. قُبلت شهادتها." },
+  },
+  "The court will reconvene after a nap": {
+    fr: {
+      label: "Couverture polaire",
+      joke: "La cour reprendra après la sieste.",
+    },
+    ar: { label: "بطانية ناعمة", joke: "تُستأنف الجلسة بعد القيلولة." },
+  },
+  "It gleams only in spirit": {
+    fr: { label: "Cuillère en bois", joke: "Elle ne brille qu’en esprit." },
+    ar: { label: "ملعقة خشبية", joke: "لا تلمع إلا في خيالها." },
+  },
+  "A modest shine, mostly tea": {
+    fr: {
+      label: "Tasse en céramique",
+      joke: "Un éclat discret, surtout du thé.",
+    },
+    ar: { label: "كوب خزفي", joke: "لمعان خفيف، معظمه من الشاي." },
+  },
+  "Fingerprints entered as evidence": {
+    fr: {
+      label: "Écran de téléphone",
+      joke: "Les empreintes sont versées au dossier.",
+    },
+    ar: { label: "شاشة هاتف", joke: "أُدرجت البصمات ضمن الأدلة." },
+  },
+  "They jingle. The court allows it": {
+    fr: {
+      label: "Trousseau de clés",
+      joke: "Ça cliquette. La cour le tolère.",
+    },
+    ar: { label: "حزمة مفاتيح", joke: "لها رنين. المحكمة تسمح به." },
+  },
+  "The court sees itself, upside down": {
+    fr: {
+      label: "Cuillère en acier",
+      joke: "La cour s’y voit, la tête en bas.",
+    },
+    ar: { label: "ملعقة فولاذية", joke: "ترى المحكمة انعكاسها رأسًا على عقب." },
+  },
+  "Four corners. All four objected": {
+    fr: {
+      label: "Téléphone",
+      joke: "Quatre coins. Tous les quatre ont objecté.",
+    },
+    ar: { label: "هاتف", joke: "أربع زوايا. اعترضت كلّها." },
+  },
+  "Round, until the handle spoke": {
+    fr: {
+      label: "Tasse à café",
+      joke: "Ronde, jusqu’à ce que l’anse prenne la parole.",
+    },
+    ar: { label: "كوب قهوة", joke: "مستدير، إلى أن تكلّم المقبض." },
+  },
+  "A circle with ridges and ambition": {
+    fr: {
+      label: "Bouchon de bouteille",
+      joke: "Un cercle avec des rainures et de l’ambition.",
+    },
+    ar: { label: "غطاء زجاجة", joke: "دائرة مسنّنة وطموحة." },
+  },
+  "Round from one side only": {
+    fr: { label: "Pièce de monnaie", joke: "Ronde, vue d’un seul côté." },
+    ar: { label: "قطعة نقدية", joke: "تبدو مستديرة من جهة واحدة فقط." },
+  },
+  "Close. The egg knows what it did": {
+    fr: {
+      label: "Œuf",
+      joke: "Presque. L’œuf sait très bien ce qu’il a fait.",
+    },
+    ar: { label: "بيضة", joke: "كادت تفوز. والبيضة تعرف ما فعلته." },
+  },
+  "One colour, and it is barely trying": {
+    fr: {
+      label: "Tasse blanche",
+      joke: "Une seule couleur, et elle fait à peine un effort.",
+    },
+    ar: { label: "كوب أبيض", joke: "لون واحد، وبالكاد يبذل جهدًا." },
+  },
+  "Blue. The court waited for more": {
+    fr: { label: "Jean bleu", joke: "Bleu. La cour attendait la suite." },
+    ar: {
+      label: "بنطال جينز أزرق",
+      joke: "أزرق. انتظرت المحكمة بقيّة الألوان.",
+    },
+  },
+  "Two colours taking turns": {
+    fr: { label: "Chaussette rayée", joke: "Deux couleurs qui se relaient." },
+    ar: { label: "جورب مخطّط", joke: "لونان يتناوبان الظهور." },
+  },
+  "Loud before breakfast": {
+    fr: {
+      label: "Boîte de céréales",
+      joke: "Ça crie avant même le petit déjeuner.",
+    },
+    ar: { label: "علبة حبوب الإفطار", joke: "ألوان صارخة قبل الإفطار." },
+  },
+  "Red, fast, and parked on the bench": {
+    fr: {
+      label: "Voiture miniature",
+      joke: "Rouge, rapide et garée sur le banc.",
+    },
+    ar: { label: "سيارة لعبة", joke: "حمراء وسريعة ومتوقفة على المقعد." },
+  },
+  "Small for a desk. Large for a pocket": {
+    fr: {
+      label: "Ordinateur portable",
+      joke: "Petit pour un bureau. Grand pour une poche.",
+    },
+    ar: { label: "حاسوب محمول", joke: "صغير على مكتب. كبير على جيب." },
+  },
+  "The court has held smaller grudges": {
+    fr: {
+      label: "Tasse à café",
+      joke: "La cour a nourri des rancunes plus petites.",
+    },
+    ar: { label: "كوب قهوة", joke: "سبق للمحكمة أن أضمرت ضغائن أصغر حجمًا." },
+  },
+  "Fits the hand, and the motive": {
+    fr: { label: "Briquet", joke: "Tient dans la main. Colle au mobile." },
+    ar: { label: "ولّاعة", joke: "تلائم اليد، وتناسب الدافع." },
+  },
+  "Small enough to lose. Often is": {
+    fr: {
+      label: "Clé de maison",
+      joke: "Assez petite pour se perdre. Et ça lui arrive.",
+    },
+    ar: { label: "مفتاح المنزل", joke: "صغير بما يكفي ليضيع. وكثيرًا ما يضيع." },
+  },
+  "The treasury asks for it back": {
+    fr: { label: "Pièce de monnaie", joke: "Le Trésor la réclame." },
+    ar: { label: "قطعة نقدية", joke: "الخزانة تطالب باستردادها." },
+  },
+  "A banana. The court has seen one": {
+    fr: { label: "Banane", joke: "Une banane. La cour en a déjà vu une." },
+    ar: { label: "موزة", joke: "موزة. سبق للمحكمة أن رأت واحدة." },
+  },
+  "Its partner declined to appear": {
+    fr: {
+      label: "Chaussette dépareillée",
+      joke: "Sa jumelle a refusé de comparaître.",
+    },
+    ar: { label: "جورب فردي", joke: "رفض الجورب الآخر المثول أمام المحكمة." },
+  },
+  "One tine has its own ideas": {
+    fr: {
+      label: "Fourchette à dent tordue",
+      joke: "Une dent n’en fait qu’à sa tête.",
+    },
+    ar: { label: "شوكة بسنّ معوجّة", joke: "إحدى أسنانها لها رأي آخر." },
+  },
+  "No longer answers to mug": {
+    fr: {
+      label: "Tasse remplie de stylos",
+      joke: "Elle ne répond plus au nom de tasse.",
+    },
+    ar: { label: "كوب فيه أقلام", joke: "لم يعد يستجيب حين يُنادى: يا كوب." },
+  },
+  "It stared back. The court blinked": {
+    fr: {
+      label: "Canard en caoutchouc",
+      joke: "Il a soutenu le regard. La cour a cligné des yeux.",
+    },
+    ar: { label: "بطّة مطاطية", joke: "ردّت النظرة. رمشت المحكمة." },
+  },
+};
+
+export function jesterLine(joke: string | null | undefined, locale: Locale) {
+  if (!joke || locale === "en") return undefined;
+  return JESTER_LINES[joke]?.[locale];
+}
+
 const STRINGS = {
   en: {
     title: "What Beats This?",

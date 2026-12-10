@@ -44,7 +44,13 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { type Locale, lawName } from "@/lib/i18n";
+import {
+  JESTER_NAME,
+  JESTER_PLAYER_ID,
+  jesterLine,
+  type Locale,
+  lawName,
+} from "@/lib/i18n";
 import {
   buzz,
   type Reaction,
@@ -128,6 +134,7 @@ const COPY = {
     rulesTitle: "How the court works",
     roundWins: "rounds won",
     holds: "Holds the throne",
+    jesterHolds: "The Jester holds the throne",
     hail: "Long live",
     boo: "Boo",
     taunt: (l: string, s: number) => `Your ${l} is melting… ${s} s`,
@@ -186,6 +193,7 @@ const COPY = {
     rulesTitle: "Comment juge la cour",
     roundWins: "manches gagnées",
     holds: "Tient le trône",
+    jesterHolds: "Le Bouffon tient le trône",
     hail: "Vive le champion",
     boo: "Huée",
     taunt: (l: string, s: number) => `Ton ${l} fond… ${s} s`,
@@ -242,6 +250,7 @@ const COPY = {
     rulesTitle: "كيف تحكم المحكمة",
     roundWins: "جولات فاز بها",
     holds: "صاحب العرش",
+    jesterHolds: "المهرّج على العرش",
     hail: "عاش البطل",
     boo: "هووو",
     taunt: (l: string, s: number) => `«${l}» يذوب… ${s} ث`,
@@ -444,18 +453,26 @@ function NamePlate({ me, c }: { me: VariantProps["me"]; c: Copy }) {
   );
 }
 
-const JESTER = "The Jester";
-
 /** The AI rival has no house: a neutral tag that reads "Court Jester". */
-function ChampTag({ house, name, c }: { house: House; name: string; c: Copy }) {
-  if (name === JESTER)
+function ChampTag({
+  house,
+  name,
+  jester,
+  c,
+}: {
+  house: House | null;
+  name: string;
+  jester: boolean;
+  c: Copy;
+}) {
+  if (jester)
     return (
       <span className="vd-tag" data-jester="true">
         <i aria-hidden="true" />
         <bdi>{c.jester}</bdi>
       </span>
     );
-  return <HouseTag house={house} label={name} />;
+  return house ? <HouseTag house={house} label={name} /> : null;
 }
 
 function HouseTag({ house, label }: { house: House; label: string }) {
@@ -571,7 +588,7 @@ type Scene = {
   line: string;
   tone: "plain" | "win" | "objection";
 };
-function readScene(p: VariantProps, c: Copy): Scene {
+function readScene(p: VariantProps, c: Copy, championLine: string): Scene {
   const v = p.phase === "result" ? p.verdict : null;
   const base: Scene = {
     mood: "idle",
@@ -610,7 +627,7 @@ function readScene(p: VariantProps, c: Copy): Scene {
   if (!p.throne.champion_name) return { ...base, line: c.emptyLine };
   return {
     ...base,
-    line: p.throne.champion_joke ?? p.throne.champion_label,
+    line: championLine,
   };
 }
 
@@ -649,13 +666,23 @@ export function VariantD(props: VariantProps) {
   const [menu, setMenu] = useState(false);
   const [flash, setFlash] = useState(0);
   const [sound, setSound] = useState(false);
-  const scene = readScene(props, c);
+  const jester = throne?.champion_player === JESTER_PLAYER_ID;
+  const jesterEntry = jester
+    ? jesterLine(throne.champion_joke, locale)
+    : undefined;
+  const championLabel = jesterEntry?.label ?? throne?.champion_label;
+  const championJoke = jesterEntry?.joke ?? throne?.champion_joke;
+  const scene = readScene(
+    props,
+    c,
+    championJoke ?? championLabel ?? c.emptyLine,
+  );
 
   const loading = throne === null;
   const empty = !!throne && !throne.champion_name;
   const needed = effective + 3;
   const finalRound = !!throne && throne.round_no % 3 === 0;
-  const champHouse = throne?.champion_house ?? null;
+  const champHouse = jester ? null : (throne?.champion_house ?? null);
   const roundLength =
     throne?.round_clock_seconds ?? throne?.round_seconds ?? ROUND_S;
   const timeRatio = secondsLeft === null ? 0 : secondsLeft / roundLength;
@@ -666,7 +693,10 @@ export function VariantD(props: VariantProps) {
   const crowned =
     phase === "result" && verdict?.kind === "verdict" && verdict.crowned;
   const iAmChamp =
-    !!me && !!throne?.champion_name && throne.champion_name === me.name;
+    !!me &&
+    !!throne?.champion_name &&
+    throne.champion_name === me.name &&
+    !jester;
 
   // Phone: verdict sounds, crowned fanfare + burst.
   const seen = useRef<string | null>(null);
@@ -785,6 +815,8 @@ export function VariantD(props: VariantProps) {
                 ) : (
                   <Champion
                     throne={throne}
+                    label={championLabel}
+                    jester={jester}
                     empty={empty}
                     effective={effective}
                     needed={needed}
@@ -807,7 +839,7 @@ export function VariantD(props: VariantProps) {
                   ? c.taunt(throne.champion_label, secondsLeft)
                   : phase === "idle"
                     ? scene.line
-                    : (throne?.champion_joke ?? c.emptyLine)
+                    : (championJoke ?? c.emptyLine)
               }
             />
             <div className="vd-record-meta">
@@ -826,7 +858,7 @@ export function VariantD(props: VariantProps) {
             {!loading && props.feed.length > 0 ? (
               <ReactBar c={c} onReact={onReact} />
             ) : null}
-            <Feed feed={props.feed} c={c} loading={loading} />
+            <Feed feed={props.feed} c={c} loading={loading} locale={locale} />
           </section>
         ) : null}
 
@@ -925,15 +957,16 @@ export function VariantD(props: VariantProps) {
                     </div>
                   ) : (
                     <>
-                      {champHouse && throne?.champion_name ? (
+                      {throne?.champion_name ? (
                         <ChampTag
                           house={champHouse}
                           name={throne.champion_name}
+                          jester={jester}
                           c={c}
                         />
                       ) : null}
                       <p className="vd-stage-label">
-                        {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
+                        {empty ? t.empty : <bdi>{championLabel}</bdi>}
                       </p>
                       <Score
                         empty={empty}
@@ -978,7 +1011,9 @@ export function VariantD(props: VariantProps) {
           onReact={onReact}
         />
       ) : null}
-      {buzzer && throne ? <Buzzer throne={throne} c={c} /> : null}
+      {buzzer && throne ? (
+        <Buzzer throne={throne} house={champHouse} c={c} />
+      ) : null}
       {props.intro && !notice ? (
         <Intro
           {...props}
@@ -1211,6 +1246,8 @@ function Score({
 
 function Champion({
   throne,
+  label,
+  jester,
   empty,
   effective,
   needed,
@@ -1219,6 +1256,8 @@ function Champion({
   t,
 }: {
   throne: Throne | null;
+  label: string | undefined;
+  jester: boolean;
   empty: boolean;
   effective: number;
   needed: number;
@@ -1228,11 +1267,12 @@ function Champion({
 }) {
   return (
     <section className="vd-champ" aria-live="polite">
-      {!empty && throne?.champion_house && throne.champion_name ? (
+      {!empty && throne?.champion_name && (throne.champion_house || jester) ? (
         <div className="flex flex-wrap items-center gap-2">
           <ChampTag
             house={throne.champion_house}
             name={throne.champion_name}
+            jester={jester}
             c={c}
           />
           <span className="vd-mini vd-num">
@@ -1240,9 +1280,7 @@ function Champion({
           </span>
         </div>
       ) : null}
-      <p className="vd-label">
-        {empty ? t.empty : <bdi>{throne?.champion_label}</bdi>}
-      </p>
+      <p className="vd-label">{empty ? t.empty : <bdi>{label}</bdi>}</p>
       <Score
         empty={empty}
         effective={effective}
@@ -1254,8 +1292,11 @@ function Champion({
   );
 }
 
-function FeedRow({ f, c }: { f: Challenge; c: Copy }) {
+function FeedRow({ f, c, locale }: { f: Challenge; c: Copy; locale: Locale }) {
   const h = (f.house ?? "gold") as House;
+  const jester = f.player === JESTER_PLAYER_ID;
+  const entry = jester ? jesterLine(f.joke, locale) : undefined;
+  const label = entry?.label ?? f.label;
   return (
     <div className="vd-row" data-crowned={f.crowned}>
       <Avatar className="size-11 rounded-md after:rounded-md">
@@ -1265,11 +1306,11 @@ function FeedRow({ f, c }: { f: Challenge; c: Copy }) {
         <AvatarFallback
           className="rounded-md text-[15px] font-medium"
           style={{
-            background: houseColor(h),
-            color: h === "gold" ? "#0D0B08" : "#F6EFE0",
+            background: houseColor(jester ? null : h),
+            color: jester || h === "gold" ? "#0D0B08" : "#F6EFE0",
           }}
         >
-          {f.label.slice(0, 1)}
+          {label.slice(0, 1)}
         </AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
@@ -1277,14 +1318,14 @@ function FeedRow({ f, c }: { f: Challenge; c: Copy }) {
           {f.crowned ? (
             <Crown className="vd-row-crown" aria-label={c.newChampion} />
           ) : null}
-          <bdi className="truncate">{f.label}</bdi>
+          <bdi className="truncate">{label}</bdi>
         </p>
         <p className="vd-row-s">
-          <bdi>{f.name ?? c.houseOf(c.house[h])}</bdi>
+          <bdi>{jester ? c.jester : (f.name ?? c.houseOf(c.house[h]))}</bdi>
           {f.joke ? (
             <>
               {" · "}
-              <bdi>{f.joke}</bdi>
+              <bdi>{entry?.joke ?? f.joke}</bdi>
             </>
           ) : null}
         </p>
@@ -1298,10 +1339,12 @@ function Feed({
   feed,
   c,
   loading,
+  locale,
 }: {
   feed: Challenge[];
   c: Copy;
   loading: boolean;
+  locale: Locale;
 }) {
   if (loading)
     return (
@@ -1314,7 +1357,7 @@ function Feed({
   return (
     <AnimatedList delay={260} className="vd-feed">
       {[...feed].reverse().map((f) => (
-        <FeedRow key={f.id} f={f} c={c} />
+        <FeedRow key={f.id} f={f} c={c} locale={locale} />
       ))}
     </AnimatedList>
   );
@@ -1360,6 +1403,10 @@ function Tower(
   const { throne, feed, c, locale, setLocale, sound, setSound } = props;
   const status = throne?.status ?? "live";
   const active = status === "live";
+  const jesterHolds =
+    status !== "ended" && throne?.champion_player === JESTER_PLAYER_ID;
+  const holdingHouse =
+    status === "ended" || jesterHolds ? null : throne?.champion_house;
   const [host, setHost] = useState("");
   useEffect(() => setHost(window.location.host), []);
   return (
@@ -1397,7 +1444,7 @@ function Tower(
               key={h}
               className="vd-bench"
               style={{ "--h": houseColor(h) } as CSSProperties}
-              data-holds={status !== "ended" && throne?.champion_house === h}
+              data-holds={holdingHouse === h}
             >
               <span className="vd-bench-name">{c.houseOf(c.house[h])}</span>
               <b className="vd-num">
@@ -1406,7 +1453,7 @@ function Tower(
                   : (throne?.indigo_wins ?? 0)}
               </b>
               <span className="vd-bench-sub">
-                {status !== "ended" && throne?.champion_house === h ? (
+                {holdingHouse === h ? (
                   <>
                     <Crown className="size-5" aria-hidden />
                     {c.holds}
@@ -1417,6 +1464,12 @@ function Tower(
               </span>
             </div>
           ))}
+          {jesterHolds ? (
+            <p className="vd-bench-sub col-span-2">
+              <Crown className="size-5 shrink-0" aria-hidden />
+              {c.jesterHolds}
+            </p>
+          ) : null}
         </section>
       ) : null}
 
@@ -1433,7 +1486,7 @@ function Tower(
         <section className="vd-tower-feed">
           <h2 className="vd-h">{c.record}</h2>
           <div className="vd-tower-scroll">
-            <Feed feed={feed} c={c} loading={!throne} />
+            <Feed feed={feed} c={c} loading={!throne} locale={locale} />
           </div>
         </section>
       ) : null}
@@ -1712,11 +1765,12 @@ function StageRoomVerdict({
   locale: Locale;
 }) {
   const rejected = v.kind === "rejected";
+  const entry = v.name === JESTER_NAME ? jesterLine(v.joke, locale) : undefined;
   const scene: Scene = {
     mood: rejected ? "appalled" : v.crowned ? "delighted" : "stern",
     strike: !!v.crowned,
     title: rejected ? t.rejected : v.crowned ? c.newChampion : t.notEnough,
-    line: v.joke,
+    line: entry?.joke ?? v.joke,
     tone: rejected ? "objection" : v.crowned ? "win" : "plain",
   };
   return (
@@ -1736,7 +1790,8 @@ function StageRoomVerdict({
           {v.name && v.house ? (
             <HouseTag house={v.house} label={v.name} />
           ) : null}{" "}
-          <bdi>{v.label}</bdi> <b className="vd-num">{v.score}</b>
+          <bdi>{entry?.label ?? v.label}</bdi>{" "}
+          <b className="vd-num">{v.score}</b>
         </p>
       ) : null}
     </section>
@@ -1807,8 +1862,15 @@ function CrownedTakeover({
   );
 }
 
-function Buzzer({ throne, c }: { throne: Throne; c: Copy }) {
-  const h = throne.champion_house;
+function Buzzer({
+  throne,
+  house: h,
+  c,
+}: {
+  throne: Throne;
+  house: House | null;
+  c: Copy;
+}) {
   return (
     <div
       className="vd-buzzer"

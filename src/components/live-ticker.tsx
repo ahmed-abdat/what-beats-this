@@ -3,7 +3,7 @@
 import { Crown, Gavel, Shield, ShieldX } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { type Locale, strings } from "@/lib/i18n";
+import { JESTER_NAME, jesterLine, type Locale, strings } from "@/lib/i18n";
 import { type House, supabase } from "@/lib/supabase";
 
 type Event = {
@@ -73,6 +73,10 @@ export function LiveTicker({
   const c = COPY[locale];
   const t = strings(locale);
   const joined = event?.kind === "joined";
+  const jester =
+    event?.kind === "verdict" && event.name === JESTER_NAME
+      ? jesterLine(event.joke, locale)
+      : undefined;
   const color =
     event?.kind === "rejected"
       ? "#C2405A"
@@ -158,7 +162,7 @@ export function LiveTicker({
                       ) : (
                         <>
                           {event.crowned ? c.crowned : c.tried}{" "}
-                          <bdi>{event.label}</bdi>
+                          <bdi>{jester?.label ?? event.label}</bdi>
                         </>
                       )}
                     </>
@@ -178,7 +182,7 @@ export function LiveTicker({
                   dir="auto"
                   className="mt-0.5 line-clamp-2 text-[13px] text-[#F6EFE0]/80"
                 >
-                  {event.joke}
+                  {jester?.joke ?? event.joke}
                 </p>
               ) : null}
             </div>
