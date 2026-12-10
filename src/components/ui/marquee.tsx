@@ -1,4 +1,3 @@
-// Magic UI (MIT, magicui.design)
 import type { ComponentPropsWithoutRef } from "react";
 
 import { cn } from "@/lib/utils";

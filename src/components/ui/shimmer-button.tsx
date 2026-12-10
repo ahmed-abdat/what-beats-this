@@ -1,4 +1,3 @@
-// Magic UI (MIT, magicui.design)
 import React, {
   type ComponentPropsWithoutRef,
   type CSSProperties,

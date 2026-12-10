@@ -1,4 +1,3 @@
-// Magic UI (MIT, magicui.design)
 "use client";
 
 import { type MotionStyle, motion, type Transition } from "motion/react";

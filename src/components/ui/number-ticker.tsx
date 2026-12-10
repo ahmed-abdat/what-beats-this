@@ -1,4 +1,3 @@
-// Magic UI number-ticker (MIT, magicui.design)
 "use client";
 
 import { useInView, useMotionValue, useSpring } from "motion/react";
