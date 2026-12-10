@@ -758,4 +758,31 @@ select pg_temp.expect_error($q$select public.host_rename_player('c1000000-0000-4
 rollback to savepoint global_lock_guard;
 release savepoint global_lock_guard;
 
+-- The Jester plays only when no real player has played in the room for 5 minutes.
+savepoint jester_idle_only;
+reset role;
+insert into public.throne (id, status, law, champion_label, champion_score, expires_at,
+    round_clock_seconds, round_started_at, round_ends_at, crowned_at, jesters_enabled)
+  values (-21, 'live', 'STRANGER', 'Nobody', 0, now() + interval '1 hour',
+    45, now() - interval '20 seconds', now() + interval '25 seconds', now() - interval '20 seconds', true);
+insert into public.challenges (room_id, player, law, label, score, name, created_at)
+values (-21, 'c1000000-0000-4000-8000-000000000001', 'STRANGER', 'Cup', 10, 'Human', now() - interval '2 minutes');
+set local request.jwt.claims = '{"role":"anon"}';
+set local role anon;
+do $$
+begin
+  if (public.jester_move(-21) ->> 'moved')::boolean then
+    raise exception 'The Jester must stay quiet while a real player is active';
+  end if;
+  perform set_config('role', 'postgres', true);
+  update public.challenges set created_at = now() - interval '6 minutes' where room_id = -21;
+  perform set_config('role', 'anon', true);
+  if not (public.jester_move(-21) ->> 'moved')::boolean then
+    raise exception 'The Jester must play once the room has been idle for 5 minutes';
+  end if;
+end;
+$$;
+rollback to savepoint jester_idle_only;
+release savepoint jester_idle_only;
+
 rollback;

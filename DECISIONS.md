@@ -13,3 +13,4 @@
 - 2026-12-10: Host sign-in emails go through Resend custom SMTP on a domain the owner owns (owner pastes the key in Supabase). Why: Supabase's built-in sender only mails team addresses, a few per hour.
 - 2026-12-10: Domain whatbeats.hululsoft.mr (not "court"). Why: owner OK'd the recommendation; short and readable on a QR.
 - 2026-12-10: Player profiles in two steps: first "My court" stats per device (anon id, no sign-up); "Save my profile" by email magic link later. Why: zero-friction join stays; history across phones is optional.
+- 2026-12-10: Court Jester plays only when no real players are active in the room. Why: owner; the bot fills silence, it must not compete with people.
