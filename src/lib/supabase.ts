@@ -40,6 +40,13 @@ export type Round = {
   winner_score: number | null;
   winner_image_url: string | null;
   ended_at: string;
+  worst_label?: string | null;
+  worst_score?: number | null;
+  worst_name?: string | null;
+  worst_joke?: string | null;
+  close_label?: string | null;
+  close_name?: string | null;
+  close_margin?: number | null;
 };
 
 export type Challenge = {
@@ -54,6 +61,8 @@ export type Challenge = {
   house: House | null;
   image_url: string | null;
   created_at: string;
+  round_no?: number | null;
+  needed?: number | null;
 };
 
 export function effectiveScore(throne: Throne, nowMs: number): number {
