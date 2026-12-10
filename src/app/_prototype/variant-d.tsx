@@ -2,7 +2,15 @@
 // FINAL game screen "Court (final)": C's photo-first craft, the Judge as an animated LogoMark.
 // Idle: the champion photo is the hero, the Judge is a small badge. Verdicts: the Judge takes the stage.
 
-import { Crown, Droplet, Menu, Volume2, VolumeX } from "lucide-react";
+import {
+  Check,
+  Crown,
+  Droplet,
+  Menu,
+  Share2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { Cairo, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import QRCode from "qrcode";
 import {
@@ -14,6 +22,7 @@ import {
   useState,
 } from "react";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { HallOfFame } from "@/components/hall-of-fame";
 import { LocaleMenu } from "@/components/locale-menu";
 import { AnimatedList } from "@/components/ui/animated-list";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -111,6 +120,12 @@ const COPY = {
     taunt: (l: string, s: number) => `Your ${l} is melting… ${s} s`,
     sound: "Sound on",
     soundOff: "Sound off",
+    share: "Share",
+    linkCopied: "Link copied",
+    shareCrown: (l: string, n: number) =>
+      `I took the throne with ${l} (${n}). What beats this?`,
+    sharePlain: (l: string, n: number) =>
+      `My ${l} scored ${n}. What beats this?`,
     vote: "Enjoyed the court? Vote for What Beats This on Builder Day",
   },
   fr: {
@@ -161,6 +176,11 @@ const COPY = {
     taunt: (l: string, s: number) => `Ton ${l} fond… ${s} s`,
     sound: "Son activé",
     soundOff: "Son coupé",
+    share: "Partager",
+    linkCopied: "Lien copié",
+    shareCrown: (l: string, n: number) =>
+      `J'ai pris le trône avec ${l} (${n}). Qui bat ça ?`,
+    sharePlain: (l: string, n: number) => `Mon ${l} a fait ${n}. Qui bat ça ?`,
     vote: "La cour t'a plu ? Vote pour What Beats This au Builder Day",
   },
   ar: {
@@ -210,6 +230,12 @@ const COPY = {
     taunt: (l: string, s: number) => `«${l}» يذوب… ${s} ث`,
     sound: "الصوت مفعّل",
     soundOff: "الصوت مغلق",
+    share: "مشاركة",
+    linkCopied: "تم نسخ الرابط",
+    shareCrown: (l: string, n: number) =>
+      `أخذت العرش بـ «${l}» (${n}). من يتفوق على هذا؟`,
+    sharePlain: (l: string, n: number) =>
+      `«${l}» حصل على ${n}. من يتفوق على هذا؟`,
     vote: "أعجبتك المحكمة؟ صوّت لـ What Beats This في Builder Day",
   },
 } as const;
@@ -1267,6 +1293,8 @@ function Tower(
         ))}
       </section>
 
+      <HallOfFame locale={locale} limit={3} className="vd-hof-wrap" />
+
       <section className="vd-tower-feed">
         <h2 className="vd-h">{c.record}</h2>
         <div className="vd-tower-scroll">
@@ -1341,6 +1369,47 @@ function Bubble({
         {scene.title ? quote(scene.line, locale) : scene.line}
       </p>
     </div>
+  );
+}
+
+function ShareButton({
+  c,
+  label,
+  score,
+  crowned,
+}: {
+  c: Copy;
+  label: string;
+  score: number;
+  crowned: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const onShare = async () => {
+    const text = crowned
+      ? c.shareCrown(label, score)
+      : c.sharePlain(label, score);
+    const url = window.location.origin;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: "What Beats This?", text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* share sheet dismissed */
+    }
+  };
+  return (
+    <button type="button" className="vd-btn-ghost vd-share" onClick={onShare}>
+      {copied ? (
+        <Check className="size-4" aria-hidden />
+      ) : (
+        <Share2 className="size-4" aria-hidden />
+      )}
+      {copied ? c.linkCopied : c.share}
+    </button>
   );
 }
 
@@ -1452,6 +1521,14 @@ function VerdictDrawer(
                   {c.back}
                 </button>
               </div>
+              {props.verdict?.kind === "verdict" ? (
+                <ShareButton
+                  c={c}
+                  label={props.verdict.label}
+                  score={props.verdict.score}
+                  crowned={props.verdict.crowned}
+                />
+              ) : null}
             </>
           ) : null}
         </div>
@@ -1575,9 +1652,14 @@ function CrownedTakeover({
         <div className="lg:hidden">
           <ReactBar c={c} onReact={onReact} />
         </div>
-        <button type="button" className="vd-btn" onClick={onBack}>
-          {c.back}
-        </button>
+        <div className="flex w-full items-center justify-center gap-2">
+          <button type="button" className="vd-btn flex-1" onClick={onBack}>
+            {c.back}
+          </button>
+          <div className="lg:hidden">
+            <ShareButton c={c} label={v.label} score={v.score} crowned />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -1710,6 +1792,14 @@ function CourtMenu({
           {law ? `${t.law}: ${law}` : c.loading}
         </SheetDescription>
         <Rules c={c} />
+        {open ? (
+          <HallOfFame
+            locale={locale}
+            limit={5}
+            meName={me?.name}
+            className="vd-hof-wrap"
+          />
+        ) : null}
         {list.length ? (
           <div className="flex flex-col gap-2">
             <h3 className="vd-h">{c.lastRounds}</h3>
@@ -2049,6 +2139,17 @@ const CSS = `
 .vd-tower .vd-row-n{ font-size:40px; }
 .vd-tower .vd-mini{ font-size:22px; }
 .vd-tower .vd-row [data-slot=avatar]{ width:60px; height:60px; }
+.vd-hof{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.vd-hof-row{ display:grid; grid-template-columns:20px 1fr auto auto; align-items:center; gap:10px; font-size:15px; }
+.vd-hof-rank{ color:var(--dim); text-align:center; }
+.vd-hof-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.vd-hof-crowns{ display:inline-flex; align-items:center; gap:4px; color:var(--gold); }
+.vd-hof-best{ min-width:2ch; text-align:end; color:var(--cream); }
+.vd-share{ display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+.vd-tower .vd-hof-wrap{ flex:none; }
+.vd-tower .vd-hof{ gap:4px; }
+.vd-tower .vd-hof-row{ font-size:20px; grid-template-columns:24px 1fr auto auto; }
+.vd-tower .vd-hof-crowns .size-4{ width:20px; height:20px; }
 .vd-join{ display:flex; gap:20px; align-items:center; padding-top:20px; border-top:1px solid var(--line); }
 .vd-qr{ flex:none; width:180px; height:180px; border-radius:10px; background:var(--cream); }
 .vd-join-t{ margin:0; font-size:28px; font-weight:600; }
