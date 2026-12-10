@@ -9,7 +9,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const ANTHROPIC_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
-const TIMEOUT_MS = 18_000;
+const TIMEOUT_MS = 10_000;
 
 const LANGUAGES: Record<string, string> = {
   en: "English",
@@ -88,7 +88,7 @@ async function askClaude(
     },
     body: JSON.stringify({
       model: "claude-sonnet-5-5",
-      max_tokens: 400,
+      max_tokens: 200,
       system: systemPrompt(law, language),
       tools: [
         {
@@ -179,6 +179,17 @@ function clean(v: Verdict): Verdict {
   };
 }
 
+/** Finish non-urgent writes after the response is sent. */
+function background(work: PromiseLike<{ error: unknown }>): void {
+  const task = Promise.resolve(work).then(
+    ({ error }) => error && console.warn("[judge] background write failed:", error),
+    (e) => console.warn("[judge] background write failed:", String(e)),
+  );
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(task);
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -216,43 +227,42 @@ Deno.serve(async (req) => {
   ) {
     return json({ error: "path" }, 400);
   }
-  const { data: claimed, error: rateLimitError } = await admin.rpc(
-    "claim_judge_attempt",
-    { p_player: user.id },
-  );
+  const photos = admin.storage.from("photos");
+  const court = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  // Independent steps run together: rate-limit claim, round tick, photo download, player lookup.
+  const [
+    { data: claimed, error: rateLimitError },
+    { error: tickError },
+    { data: file, error: fileError },
+    { data: player, error: playerError },
+  ] = await Promise.all([
+    admin.rpc("claim_judge_attempt", { p_player: user.id }),
+    admin.rpc("tick_round"),
+    photos.download(path),
+    court.rpc("join_court").single(),
+  ]);
   if (rateLimitError || typeof claimed !== "boolean") {
     console.warn("[judge] rate limit check failed:", rateLimitError?.message);
     return json({ recess: true }, 503);
   }
   if (!claimed) return json({ error: "slow" }, 429);
-
-  const language = LANGUAGES[locale] ?? LANGUAGES.en;
-
-  const { error: tickError } = await admin.rpc("tick_round");
   if (tickError) {
     console.warn("[judge] round tick failed:", tickError.message);
     return json({ recess: true }, 503);
   }
 
-  const photos = admin.storage.from("photos");
-  const court = createClient(SUPABASE_URL, ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  const [
-    { data: file, error: fileError },
-    { data: throne },
-    { data: player, error: playerError },
-  ] = await Promise.all([
-    photos.download(path),
-    admin
-      .from("throne")
-      .select(
-        "law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name",
-      )
-      .eq("id", 1)
-      .single(),
-    court.rpc("join_court").single(),
-  ]);
+  const language = LANGUAGES[locale] ?? LANGUAGES.en;
+
+  // The throne is read after the tick so it carries the current law.
+  const { data: throne } = await admin
+    .from("throne")
+    .select(
+      "law, round_no, champion_score, crowned_at, champion_player, champion_label, champion_name",
+    )
+    .eq("id", 1)
+    .single();
   if (fileError || !file) return json({ error: "photo" }, 400);
   if (playerError || !player) {
     console.warn("[judge] player lookup failed:", playerError?.message);
@@ -295,9 +305,9 @@ Deno.serve(async (req) => {
   }
 
   if (verdict.kind !== "object") {
-    await admin
-      .from("court_events")
-      .insert({ kind: "rejected", joke: "", name: nickname });
+    background(
+      admin.from("court_events").insert({ kind: "rejected", joke: "", name: nickname }),
+    );
     return json({ rejected: verdict.kind, joke: verdict.joke });
   }
 
@@ -341,8 +351,8 @@ Deno.serve(async (req) => {
     name: string;
     house: "gold" | "indigo";
   };
-  if (!outcome.crowned && imageUrl) await crowned.remove([path]);
-  await admin.from("court_events").insert({
+  if (!outcome.crowned && imageUrl) background(crowned.remove([path]));
+  background(admin.from("court_events").insert({
     kind: "verdict",
     label: verdict.label.slice(0, 60),
     score: outcome.final_score,
@@ -350,7 +360,7 @@ Deno.serve(async (req) => {
     name: outcome.name,
     house: outcome.house,
     crowned: outcome.crowned,
-  });
+  }));
 
   return json({
     law: throne.law,
