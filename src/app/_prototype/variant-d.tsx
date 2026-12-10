@@ -68,7 +68,7 @@ const COPY = {
     final: "Final round",
     beat: "Beat",
     anyObject: "Any object takes it",
-    emptyLine: "Empty throne. The first real object takes it.",
+    emptyLine: "The first real object takes the throne.",
     melting: "melts 1 pt/s",
     house: { gold: "Gold", indigo: "Indigo" },
     houseOf: (h: string) => `House ${h}`,
@@ -116,7 +116,7 @@ const COPY = {
     final: "Manche finale",
     beat: "Dépasse",
     anyObject: "Tout objet le prend",
-    emptyLine: "Trône vide. Le premier vrai objet le prend.",
+    emptyLine: "Le premier vrai objet prend le trône.",
     melting: "fond de 1 pt/s",
     house: { gold: "Or", indigo: "Indigo" },
     houseOf: (h: string) => `Maison ${h}`,
@@ -164,7 +164,7 @@ const COPY = {
     final: "الجولة الأخيرة",
     beat: "تجاوز",
     anyObject: "أي شيء يأخذه",
-    emptyLine: "العرش شاغر. أول شيء حقيقي يأخذه.",
+    emptyLine: "أول شيء حقيقي يأخذ العرش.",
     melting: "يذوب نقطة كل ثانية",
     house: { gold: "الذهب", indigo: "النيلي" },
     houseOf: (h: string) => `بيت ${h}`,
@@ -1995,7 +1995,7 @@ const CSS = `
 .vd-join-url{ margin:4px 0 0; font-size:22px; color:var(--gold); }
 .vd-join-hint{ margin:6px 0 10px; font-size:22px; color:var(--dim); line-height:1.3; }
 .vd-tower .vd-vote{ font-size:15px; }
-@media (min-width:1024px){ .vd-void-text{ display:block; } .vd-void-mark{ width:240px; } }
+@media (min-width:1024px){ .vd-void-mark{ width:240px; } }
 
 @media (prefers-reduced-motion: reduce){
   .vd *, .vd-sheet *, .vd-buzzer, .vd-intro-card, .vd-take, .vd-flash{ animation-duration:1ms !important; animation-iteration-count:1 !important; }
