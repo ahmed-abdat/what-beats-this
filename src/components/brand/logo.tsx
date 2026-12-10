@@ -9,6 +9,9 @@ export const BRAND_NAME: Record<BrandLocale, string> = {
   ar: "What Beats This?",
 };
 
+// Arabic readers also get the name's meaning, shown under the English name.
+export const BRAND_NAME_AR = "ما الذي يغلب هذا؟";
+
 // Tagline under the name, translated.
 export const BRAND_CALL: Record<BrandLocale, string> = {
   en: "Snap it. Beat it. Take the throne.",
@@ -77,15 +80,39 @@ export function Logo({
         <LogoMark />
       </span>
       <span
-        lang="en"
-        dir="ltr"
         style={{
-          fontFamily: "var(--font-brand, inherit)",
-          fontWeight: 700,
-          letterSpacing: "0.01em",
+          display: "inline-flex",
+          flexDirection: "column",
+          alignItems: "flex-start",
+          gap: "0.18em",
         }}
       >
-        {BRAND_NAME[locale]}
+        <span
+          lang="en"
+          dir="ltr"
+          style={{
+            fontFamily: "var(--font-brand, inherit)",
+            fontWeight: 700,
+            letterSpacing: "0.01em",
+          }}
+        >
+          {BRAND_NAME[locale]}
+        </span>
+        {isArabic ? (
+          <span
+            lang="ar"
+            dir="rtl"
+            style={{
+              display: "block",
+              fontSize: "0.62em",
+              fontWeight: 600,
+              opacity: 0.8,
+              fontFamily: "var(--font-brand-ar, var(--font-brand, inherit))",
+            }}
+          >
+            {BRAND_NAME_AR}
+          </span>
+        ) : null}
       </span>
     </span>
   );
